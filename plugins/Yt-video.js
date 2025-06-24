@@ -84,21 +84,21 @@ if (!global.__yt_list_handler) {
             try {
                 await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
-                const api1 = `https://apis-keith.vercel.app/download/dlmp4?url=${videoUrl}`;
+                const api1 = `https://yt-api-worker.sayu.workers.dev/?url=${videoUrl}`; // Replace with your Workers link
                 const api2 = `https://apis.davidcyriltech.my.id/download/ytmp4?url=${videoUrl}`;
 
                 let data;
                 try {
                     const res1 = await fetch(api1);
                     data = await res1.json();
-                    if (!data?.status || !data?.result?.downloadUrl) throw new Error("Primary API failed");
+                    if (!data?.success || !data?.result?.download_url) throw new Error("Primary API failed");
                 } catch {
                     const res2 = await fetch(api2);
                     data = await res2.json();
                     if (!data?.success || !data?.result?.download_url) throw new Error("Both APIs failed");
                 }
 
-                const downloadUrl = data.result.downloadUrl || data.result.download_url;
+                const downloadUrl = data.result.download_url;
 
                 await connRef.sendMessage(chat, {
                     image: { url: thumbnail },
@@ -112,6 +112,7 @@ if (!global.__yt_list_handler) {
                 }, { quoted: msg });
 
                 await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+
             } catch (e) {
                 console.error("Download Error:", e);
                 await connRef.sendMessage(chat, { text: "❌ Failed to download video." }, { quoted: msg });
