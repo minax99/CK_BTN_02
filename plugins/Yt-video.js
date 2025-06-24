@@ -87,21 +87,36 @@ if (!global.__video_list_handler) {
       try {
         await connRef.sendMessage(chat, { react: { text: '⏬', key: msg.key } });
 
-        // Get direct video URL via ytdl-core
+        // Get video info
         const info = await ytdl.getInfo(video.url);
-        // Find best video format with both audio and video, mp4 preferably
-        const format = ytdl.chooseFormat(info.formats, { quality: 'highest', filter: (f) => f.container === 'mp4' && f.hasAudio && f.hasVideo });
+
+        // Choose best mp4 format with audio & video
+        const format = ytdl.chooseFormat(info.formats, {
+          quality: 'highest',
+          filter: (f) => f.container === 'mp4' && f.hasAudio && f.hasVideo
+        });
 
         if (!format || !format.url) {
-          return connRef.sendMessage(chat, { text: '❌ Unable to retrieve download link!' }, { quoted: msg });
+          return connRef.sendMessage(chat, { text: '❌ Unable to retrieve a downloadable video format!' }, { quoted: msg });
         }
 
-        // Send as document (video can be large so better as document)
+        // Size check (if available)
+        let sizeMB = 0;
+        if (format.contentLength) {
+          sizeMB = Number(format.contentLength) / (1024 * 1024);
+        }
+
+        if (sizeMB > 90) { // limit to ~90MB to be safe on WhatsApp
+          return connRef.sendMessage(chat, {
+            text: `⚠️ Video is too large to send (${sizeMB.toFixed(2)} MB).\nPlease download manually:\n${video.url}`
+          }, { quoted: msg });
+        }
+
         await connRef.sendMessage(chat, {
           document: { url: format.url },
           mimetype: 'video/mp4',
           fileName: `${video.title.replace(/[^a-zA-Z0-9 ]/g, '')}.mp4`,
-          caption: `*🎥 ${video.title}*\n\nDuration: ${video.timestamp}\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
+          caption: `*🎥 ${video.title}*\nDuration: ${video.timestamp}\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
         }, { quoted: msg });
 
         await connRef.sendMessage(chat, { react: { text: '✅', key: msg.key } });
