@@ -3,12 +3,12 @@ const yts = require('yt-search');
 const axios = require('axios');
 
 let connRef = null;
-const cache = new Map(); // session: chat → result list
+const cache = new Map();
 
 cmd({
   pattern: "ytv",
   alias: ["video", "yts"],
-  desc: "Search and download YouTube videos (Udhanika API).",
+  desc: "Search and download YouTube videos via Udhanika API.",
   react: "📽️",
   category: "video",
   filename: __filename
@@ -84,24 +84,27 @@ if (!global.__ytv_list_handler) {
       }
 
       const info = list[index];
+      const videoId = info.videoId;
+      const ytUrl = `https://youtu.be/${videoId}`;
 
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
-        const dl = await axios.get(`https://udhanika.vercel.app/download?url=${encodeURIComponent(info.url)}`);
+        
+        const dl = await axios.get(`https://udhanika.vercel.app/download/ytmp4?url=${encodeURIComponent(ytUrl)}`);
+        console.log("Udhanika API Response:", dl.data);
 
-        const video = dl.data;
-        if (!video?.status || video.status !== "TRUE" || !video.download_url) {
+        if (!dl.data?.status || dl.data.status !== "TRUE" || !dl.data.download_url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          video: { url: video.download_url },
+          video: { url: dl.data.download_url },
           mimetype: 'video/mp4',
           fileName: `${info.title}.mp4`,
-          caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
+          caption: `*📽️ ${info.title}*\n\nSource: ${ytUrl}\n_Powered by Gojo_`
         }, { quoted: msg });
 
-        await conn.sendMessage(chat, { react: { text: "✅", key: msg.key }});
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
       } catch (e) {
         console.error("ytv download error:", e);
         await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
