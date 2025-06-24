@@ -89,11 +89,14 @@ if (!global.__video_list_handler) {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
 
         const apiUrl = `https://p.oceansaver.in/ajax/download.php?format=720&url=${encodeURIComponent(info.url)}&api=dfcb6d76f2f6a9894gjkege8a4ab232222`;
+        console.log("Download API:", apiUrl); // Debug url check
+
         const response = await axios.get(apiUrl);
 
         if (response.data && response.data.success) {
           const { id, title } = response.data;
           const progressUrl = `https://p.oceansaver.in/ajax/progress.php?id=${id}`;
+
           while (true) {
             const progress = await axios.get(progressUrl);
             if (progress.data.success && progress.data.progress === 1000) {
@@ -111,6 +114,7 @@ if (!global.__video_list_handler) {
             await new Promise((r) => setTimeout(r, 5000));
           }
         } else {
+          console.log("Download API response error:", response.data);
           await connRef.sendMessage(chat, { text: "❌ Failed to get video details." }, { quoted: msg });
         }
       } catch (e) {
