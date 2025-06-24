@@ -41,7 +41,7 @@ cmd({
 
     const listMsg = {
       text: `*📄 Past Paper Search Results*\n\nSelect one to download below.`,
-      footer: "© Thenux-AI | Past Paper Finder",
+      footer: "© Gojo | Past Paper Finder",
       title: "🔍 Your Search Result",
       buttonText: "📂 View Papers",
       sections: [{
@@ -97,7 +97,7 @@ if (!global.__pastpp_list_handler) {
           document: { url: file.download_url },
           mimetype: 'application/pdf',
           fileName: file.file_name || "pastpaper.pdf",
-          caption: `*📄 ${file.file_title || info.title}*\n\nSource: ${info.url}\n_Powered by Thenux-AI_`
+          caption: `*📄 ${file.file_title || info.title}*\n\nSource: ${info.url}\n_Powered by sayura_`
         }, { quoted: msg });
 
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
