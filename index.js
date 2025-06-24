@@ -16,7 +16,8 @@ const {
     generateForwardMessageContent,
     prepareWAMessageMedia,
     proto
-} = require('manul-ofc-baileys')  // <-- මෙතන '@whiskeysockets/baileys' වෙනුවට 'manul-ofc-baileys' යොදන්න
+} = require('baileys-pro
+')  // <-- මෙතන '@whiskeysockets/baileys' වෙනුවට 'manul-ofc-baileys' යොදන්න
 
 const fs = require('fs')
 const P = require('pino')
