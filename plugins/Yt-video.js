@@ -1,6 +1,6 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const axios = require("axios");
+const ytdl = require("ytdl-core");
 
 const cache = new Map();
 let connRef = null;
@@ -8,7 +8,7 @@ let connRef = null;
 cmd({
   pattern: "ytv",
   alias: ["video", "ytvideo"],
-  desc: "Search and download YouTube Videos with list menu",
+  desc: "Search and download YouTube videos (No External API)",
   react: "🎬",
   category: "downloads",
   filename: __filename,
@@ -16,7 +16,7 @@ cmd({
   try {
     connRef = conn;
     const query = args.join(" ").trim();
-    if (!query) return reply("🔍 *ගීතය හෝ වීඩියෝවක් සෙවීමට නමක් දෙන්න!*");
+    if (!query) return reply("🔍 ගීතය හෝ වීඩියෝවක් සෙවීමට නමක් දෙන්න!");
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
@@ -56,6 +56,7 @@ if (!global.__ytv_list_handler) {
   global.__ytv_list_handler = true;
 
   const { setTimeout } = require("timers");
+  const axios = require("axios");
 
   function wait() {
     if (!connRef) return setTimeout(wait, 500);
@@ -70,6 +71,7 @@ if (!global.__ytv_list_handler) {
       const chat = msg.key.remoteJid;
       const index = Number(sel.replace("ytv_", ""));
       const list = cache.get(chat);
+
       if (!list || !list[index]) {
         await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
         return;
@@ -79,21 +81,35 @@ if (!global.__ytv_list_handler) {
       await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
       try {
-        // Alternative Reliable API Example:
-        const apiRes = await axios.get(`https://youtube-media-downloader.vercel.app/api/ytv?url=${encodeURIComponent(info.url)}`);
-        
-        if (!apiRes.data?.url) {
-          return connRef.sendMessage(chat, { text: "❌ Download Link Not Found!" }, { quoted: msg });
-        }
+        const videoURL = info.url;
+        const stream = ytdl(videoURL, {
+          filter: "audioandvideo",
+          quality: "18", // Standard MP4 360p
+        });
 
-        await connRef.sendMessage(chat, {
-          video: { url: apiRes.data.url },
-          caption: `🎬 *${info.title}*\n\n📺 Source: ${info.url}\n_Powered by Gojo_`,
-        }, { quoted: msg });
+        const chunks = [];
+        stream.on("data", (chunk) => chunks.push(chunk));
+        stream.on("end", async () => {
+          const buffer = Buffer.concat(chunks);
 
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+          await connRef.sendMessage(chat, {
+            video: buffer,
+            mimetype: "video/mp4",
+            fileName: `${info.title}.mp4`,
+            caption: `🎬 *${info.title}*\n\n📺 Source: ${info.url}\n_Powered by Gojo_`,
+          }, { quoted: msg });
+
+          await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+        });
+
+        stream.on("error", (err) => {
+          console.error("ytv download error:", err);
+          connRef.sendMessage(chat, { text: "❌ වීඩියෝව Download කරන්න බැරි වුණා!" }, { quoted: msg });
+          connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
+        });
+
       } catch (e) {
-        console.error("ytv download error:", e);
+        console.error("ytv final error:", e);
         await connRef.sendMessage(chat, { text: "❌ වීඩියෝව Download කරන්න බැරි වුණා!" }, { quoted: msg });
         await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
       }
