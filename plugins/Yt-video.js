@@ -1,6 +1,6 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const ytdl = require("ytdl-core");
+const ytdlp = require("yt-dlp-exec");
 const config = require('../settings');
 const cache = new Map();
 let connRef = null;
@@ -19,7 +19,7 @@ cmd({
     const query = args.join(" ").trim();
     if (!query) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("📽️ *Video Name Denna!*\nตัวอย่างเช่น: `.video lelena`");
+      return reply("📽️ *Video Name Denna!*\nඋදාහරණයක්: `.video lelena`");
     }
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
@@ -59,7 +59,7 @@ cmd({
 });
 
 
-// Ensure listener is attached only once
+// Listener Only Once
 if (!global.__video_listener_attached) {
   global.__video_listener_attached = true;
 
@@ -88,21 +88,23 @@ if (!global.__video_listener_attached) {
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
-        const ytInfo = await ytdl.getInfo(info.url);
-        const format = ytdl.chooseFormat(ytInfo.formats, { quality: '18' }); // mp4 360p
+        const out = await ytdlp(info.url, {
+          dumpSingleJson: true,
+          format: "mp4",
+        }).catch(() => null);
 
-        if (!format?.url) {
+        if (!out?.url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          video: { url: format.url },
+          video: { url: out.url },
           mimetype: "video/mp4",
           fileName: `${info.title}.mp4`,
           caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
         }, { quoted: msg });
 
-        cache.delete(chat);  // Clear session after download
+        cache.delete(chat);
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
 
       } catch (e) {
