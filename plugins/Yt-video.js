@@ -58,11 +58,8 @@ cmd({
   }
 });
 
-
-// Listener Only Once
 if (!global.__video_listener_attached) {
   global.__video_listener_attached = true;
-
   const { setTimeout } = require("timers");
 
   function waitForConn() {
@@ -90,15 +87,32 @@ if (!global.__video_listener_attached) {
 
         const out = await ytdlp(info.url, {
           dumpSingleJson: true,
-          format: "mp4",
+          noWarnings: true,
+          preferFreeFormats: true,
+          addHeader: [
+            "referer: https://www.youtube.com",
+            "user-agent: Mozilla/5.0",
+          ],
         }).catch(() => null);
 
-        if (!out?.url) {
+        if (!out || !out.formats || !Array.isArray(out.formats)) {
+          return connRef.sendMessage(chat, { text: "❌ Failed to fetch video info!" }, { quoted: msg });
+        }
+
+        const format = out.formats.find(f =>
+          f.ext === "mp4" &&
+          f.acodec !== "none" &&
+          f.vcodec !== "none" &&
+          !f.format_note?.includes("DASH") &&
+          f.url
+        );
+
+        if (!format?.url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          video: { url: out.url },
+          video: { url: format.url },
           mimetype: "video/mp4",
           fileName: `${info.title}.mp4`,
           caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
