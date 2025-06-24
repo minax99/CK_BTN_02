@@ -1,17 +1,17 @@
-const { cmd } = require('../lib/command');
-const yts = require('yt-search');
-const axios = require('axios');
+const { cmd } = require("../lib/command");
+const yts = require("yt-search");
+const { ytmp3 } = require("@vreden/youtube_scraper");
 
+const cache = new Map();
 let connRef = null;
-const cache = new Map(); // session: chat → result list
 
 cmd({
   pattern: "song",
-  alias: ["music", "songs"],
-  desc: "Search and download songs from YouTube.",
-  react: "🎶",
+  alias: ["songs", "music"],
+  desc: "Search and download songs with button UI.",
+  react: "🎵",
   category: "music",
-  filename: __filename
+  filename: __filename,
 }, async (conn, mek, m, { from, args, reply }) => {
   try {
     connRef = conn;
@@ -19,17 +19,17 @@ cmd({
     const query = args.join(" ").trim();
     if (!query) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("Type a song name to search!\nExample: `.song Adele Hello`");
+      return reply("🎶 *Song Name Denna!* \nตัวอย่างเช่น: `.song Believer`");
     }
 
-    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
+    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
 
-    const res = await yts(query);
-    const results = res.videos.slice(0, 10);
+    const search = await yts(query);
+    const results = search.videos.slice(0, 10);
 
     if (!results || results.length === 0) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("❌ No songs found for your search.");
+      return reply("❌ *Song එකක් හමු නොවුණා!*");
     }
 
     const rows = results.map((v, i) => ({
@@ -38,11 +38,11 @@ cmd({
       rowId: `song_${i}`
     }));
 
-    cache.set(from, results); // store session
+    cache.set(from, results);
 
     const listMsg = {
-      text: `*🎶 Song Search Results*\n\nSelect a song to download below.`,
-      footer: "© Gojo | Music Finder",
+      text: "*🎵 Song Search Results*\n\nSelect a song to download below.",
+      footer: "© Gojo | Song Downloader",
       title: "🔍 Your Search Result",
       buttonText: "🎧 View Songs",
       sections: [{
@@ -56,14 +56,14 @@ cmd({
   } catch (e) {
     console.error("song error:", e);
     await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-    reply("*ERROR ❗ Something went wrong.*");
+    reply("*❌ ERROR: Something went wrong!*");
   }
 });
 
 if (!global.__song_list_handler) {
   global.__song_list_handler = true;
 
-  const { setTimeout } = require('timers');
+  const { setTimeout } = require("timers");
 
   function wait() {
     if (!connRef) return setTimeout(wait, 500);
@@ -78,8 +78,9 @@ if (!global.__song_list_handler) {
       const chat = msg.key.remoteJid;
       const index = Number(sel.replace("song_", ""));
       const list = cache.get(chat);
+
       if (!list || !list[index]) {
-        await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
+        await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
         return;
       }
 
@@ -87,20 +88,18 @@ if (!global.__song_list_handler) {
 
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
-        
-        const api = `https://vihangayt.me/download/ytmp3?url=${encodeURIComponent(info.url)}`;
-        const dl = await axios.get(api);
 
-        if (!dl.data?.url) {
+        const songData = await ytmp3(info.url, "128");
+
+        if (!songData?.download?.url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          audio: { url: dl.data.url },
-          mimetype: 'audio/mpeg',
-          fileName: dl.data.title || "song.mp3",
-          ptt: false,
-          caption: `*🎶 ${dl.data.title || info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
+          audio: { url: songData.download.url },
+          mimetype: "audio/mpeg",
+          fileName: `${info.title}.mp3`,
+          caption: `*🎶 ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
         }, { quoted: msg });
 
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
