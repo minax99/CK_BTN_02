@@ -1,12 +1,12 @@
 const { cmd } = require('../lib/command');
-const yts = require('@vreden/youtube_scraper');
+const yts = require('yt-search');
 const axios = require('axios');
 
 let connRef = null;
-const cache = new Map(); // chat → result list
+const cache = new Map();
 
 cmd({
-  pattern: "ytlist",
+  pattern: "ytv",
   alias: ["ytvlist", "ytsearch"],
   desc: "Search and download YouTube videos with list picker",
   react: "🎬",
@@ -24,7 +24,8 @@ cmd({
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
-    const results = await yts.search(query);
+    const search = await yts(query);
+    const results = search.videos;
 
     if (!Array.isArray(results) || results.length === 0) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
@@ -34,8 +35,8 @@ cmd({
     const sliced = results.slice(0, 10);
 
     const rows = sliced.map((v, i) => ({
-      title: v.title.slice(0, 35) + "…",
-      description: `${v.duration} | ${v.author}`,
+      title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
+      description: `${v.timestamp} | ${v.author.name}`,
       rowId: `yt_${i}`
     }));
 
@@ -102,7 +103,7 @@ if (!global.__ytlist_handler) {
           document: { url: res.data.url },
           mimetype: 'video/mp4',
           fileName: `${video.title.slice(0, 30)}.mp4`,
-          caption: `*🎬 ${video.title}*\n> Duration: ${video.duration}\n> Author: ${video.author}\n\n© Gojo YouTube Downloader`
+          caption: `*🎬 ${video.title}*\n> Duration: ${video.timestamp}\n> Author: ${video.author.name}\n\n© Gojo YouTube Downloader`
         }, { quoted: msg });
 
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
