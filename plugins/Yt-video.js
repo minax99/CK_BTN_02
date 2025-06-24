@@ -3,12 +3,12 @@ const yts = require('@vreden/youtube_scraper');
 const axios = require('axios');
 
 let connRef = null;
-const cache = new Map();
+const cache = new Map(); // chat → result list
 
 cmd({
-  pattern: "ytv",
-  alias: ["ytsearch", "ytvideo"],
-  desc: "YouTube video search with list picker",
+  pattern: "ytlist",
+  alias: ["ytvlist", "ytsearch"],
+  desc: "Search and download YouTube videos with list picker",
   react: "🎬",
   category: "download",
   filename: __filename
@@ -24,14 +24,14 @@ cmd({
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
-    const results = await yts.search(query); // Returns array directly
+    const results = await yts.search(query);
 
     if (!Array.isArray(results) || results.length === 0) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("❌ No videos found.");
+      return reply("❌ No videos found for your search.");
     }
 
-    const sliced = results.slice(0, 10); // Max 10 results
+    const sliced = results.slice(0, 10);
 
     const rows = sliced.map((v, i) => ({
       title: v.title.slice(0, 35) + "…",
@@ -42,12 +42,12 @@ cmd({
     cache.set(from, sliced);
 
     const listMsg = {
-      text: `*🎬 YouTube Search Results*\n\nSelect a video to download.`,
+      text: `*🎬 YouTube Search Results*\n\nSelect a video to download below.`,
       footer: "© Gojo | YouTube Downloader",
       title: "🔍 Your Search Result",
       buttonText: "📂 View Videos",
       sections: [{
-        title: "Video Results",
+        title: "Search Results",
         rows
       }]
     };
@@ -56,7 +56,7 @@ cmd({
     await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
 
   } catch (e) {
-    console.error(e);
+    console.error("ytlist error:", e);
     await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
     reply("❌ Something went wrong.");
   }
@@ -82,7 +82,7 @@ if (!global.__ytlist_handler) {
       const list = cache.get(chat);
 
       if (!list || !list[index]) {
-        await connRef.sendMessage(chat, { text: "❌ Session expired. Try again." }, { quoted: msg });
+        await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
         return;
       }
 
@@ -102,14 +102,15 @@ if (!global.__ytlist_handler) {
           document: { url: res.data.url },
           mimetype: 'video/mp4',
           fileName: `${video.title.slice(0, 30)}.mp4`,
-          caption: `*🎬 ${video.title}*\n> Duration: ${video.duration}\n> Author: ${video.author}`
+          caption: `*🎬 ${video.title}*\n> Duration: ${video.duration}\n> Author: ${video.author}\n\n© Gojo YouTube Downloader`
         }, { quoted: msg });
 
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
 
-      } catch (err) {
-        console.error("ytlist download error:", err);
-        await connRef.sendMessage(chat, { text: "❌ Failed to download." }, { quoted: msg });
+      } catch (e) {
+        console.error("ytlist download error:", e);
+        await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
       }
     });
   }
