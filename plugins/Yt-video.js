@@ -8,7 +8,7 @@ let connRef = null;
 cmd({
   pattern: "ytv",
   alias: ["video", "yts"],
-  desc: "Search and download video  with button UI.",
+  desc: "Search and download YouTube video with Button UI.",
   react: "📽️",
   category: "video",
   filename: __filename,
@@ -18,55 +18,55 @@ cmd({
 
     const query = args.join(" ").trim();
     if (!query) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("📽️ *video  Name Denna!* \nตัวอย่างเช่น: `.video lelena`");
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
+      return reply("📽️ *Video Name Denna!*\nตัวอย่างเช่น: `.video lelena`");
     }
 
-    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
+    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
     const search = await yts(query);
     const results = search.videos.slice(0, 10);
 
     if (!results || results.length === 0) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("❌ *video  එකක් හමු නොවුණා!*");
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
+      return reply("❌ *Video එකක් හමු නොවුණා!*");
     }
 
     const rows = results.map((v, i) => ({
       title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
       description: `${v.timestamp} | ${v.author.name}`,
-      rowId: `video_${i}`
+      rowId: `video_${i}`,
     }));
 
     cache.set(from, results);
 
     const listMsg = {
-      text: "*📽️ video  Search Results*\n\nSelect a video  to download below.",
-      footer: "© Gojo | video  Downloader",
+      text: "*📽️ Video Search Results*\n\nSelect a video to download below.",
+      footer: "© Gojo | Video Downloader",
       title: "🔍 Your Search Result",
-      buttonText: "🎧 View video",
-      sections: [{
-        title: "Search Results",
-        rows
-      }]
+      buttonText: "🎧 View Videos",
+      sections: [{ title: "Search Results", rows }],
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
-    await conn.sendMessage(from, { react: { text: "✅", key: mek.key }});
+    await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
+
   } catch (e) {
-    console.error("video error:", e);
-    await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-    reply("*❌ ERROR: Something went wrong!*");
+    console.error("Video Search Error:", e);
+    await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
+    reply(`*❌ ERROR:* ${e.message || "Something went wrong!"}`);
   }
 });
 
-if (!global.__video_list_handler) {
-  global.__video_list_handler = true;
+
+// Ensure listener is attached only once
+if (!global.__video_listener_attached) {
+  global.__video_listener_attached = true;
 
   const { setTimeout } = require("timers");
 
-  function wait() {
-    if (!connRef) return setTimeout(wait, 500);
+  function waitForConn() {
+    if (!connRef) return setTimeout(waitForConn, 500);
 
     connRef.ev.on("messages.upsert", async ({ messages }) => {
       const msg = messages?.[0];
@@ -80,14 +80,13 @@ if (!global.__video_list_handler) {
       const list = cache.get(chat);
 
       if (!list || !list[index]) {
-        await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
-        return;
+        return connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
       }
 
       const info = list[index];
 
       try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
+        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
         const videoData = await ytmp4(info.url, "128");
 
@@ -96,20 +95,22 @@ if (!global.__video_list_handler) {
         }
 
         await connRef.sendMessage(chat, {
-          audio: { url: videoData.download.url },
-          mimetype: "video/mpeg",
+          video: { url: videoData.download.url },
+          mimetype: "video/mp4",
           fileName: `${info.title}.mp4`,
-          caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
+          caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
         }, { quoted: msg });
 
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
+        cache.delete(chat);  // Clear session after download
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+
       } catch (e) {
-        console.error("video download error:", e);
+        console.error("Video Download Error:", e);
         await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
+        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
       }
     });
   }
 
-  wait();
+  waitForConn();
 }
