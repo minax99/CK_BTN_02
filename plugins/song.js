@@ -1,7 +1,7 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
 const { ytmp3 } = require("@vreden/youtube_scraper");
-
+const config = require('../settings');
 const cache = new Map();
 let connRef = null;
 
