@@ -1,67 +1,69 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const axios = require("axios");
+const { ytmp4 } = require("@vreden/youtube_scraper");
 
-let connRef = null;
 const cache = new Map();
+let connRef = null;
 
 cmd({
-  pattern: "ytvbutton",
-  alias: ["ytvb", "ytmp4b"],
-  desc: "YouTube video downloader with quality buttons",
+  pattern: "ytv",
+  alias: ["songmp4doc", "musicdoc"],
+  desc: "Search and download video as document (Button UI).",
   react: "🎬",
-  category: "download",
-  filename: __filename
+  category: "music",
+  filename: __filename,
 }, async (conn, mek, m, { from, args, reply }) => {
   try {
     connRef = conn;
 
     const query = args.join(" ").trim();
     if (!query) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("📌 Please type a video name or YouTube link.\nExample: `.ytvbutton never gonna give you up`");
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+      return reply("🎥 *Video Name denna!* \nตัวอย่างเช่น: `.songdoc Shape of You`");
     }
 
-    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
+    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
 
     const search = await yts(query);
-    if (!search.videos.length) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("❌ No YouTube videos found.");
+    const results = search.videos.slice(0, 10);
+
+    if (!results || results.length === 0) {
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+      return reply("❌ *Video එකක් හමු නොවුණා!*");
     }
 
-    const video = search.videos[0];
-    cache.set(from, video);
+    const rows = results.map((v, i) => ({
+      title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
+      description: `${v.timestamp} | ${v.author.name}`,
+      rowId: `songdoc_${i}`
+    }));
 
-    const rows = [
-      { title: "🎥 144p", description: "Low quality (fast download)", rowId: "ytv_144" },
-      { title: "🎥 240p", description: "Standard quality", rowId: "ytv_240" },
-      { title: "🎥 360p", description: "Good for mobile", rowId: "ytv_360" },
-      { title: "🎥 720p", description: "HD quality", rowId: "ytv_720" },
-      { title: "🎥 1080p", description: "Full HD", rowId: "ytv_1080" }
-    ];
+    cache.set(from, results);
 
     const listMsg = {
-      text: `*🎬 ${video.title}*\nSelect the quality to download.`,
-      footer: "© Gojo | YouTube Downloader",
-      title: "🔧 Choose Video Quality",
-      buttonText: "📂 View Qualities",
-      sections: [{ title: "Available Formats", rows }]
+      text: "*🎬 Video Search Results*\n\nSelect a video to download as document.",
+      footer: "© Gojo | Video Downloader",
+      title: "🔍 Your Search Result",
+      buttonText: "📂 View Videos",
+      sections: [{
+        title: "Search Results",
+        rows
+      }]
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
-    await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
+    await conn.sendMessage(from, { react: { text: "✅", key: mek.key }});
   } catch (e) {
-    console.error("ytvbutton error:", e);
-    await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-    reply("*ERROR ❗ Something went wrong.*");
+    console.error("songdoc error:", e);
+    await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+    reply("*❌ ERROR: Something went wrong!*");
   }
 });
 
-if (!global.__ytvbutton_handler) {
-  global.__ytvbutton_handler = true;
+if (!global.__songdoc_handler) {
+  global.__songdoc_handler = true;
 
-  const { setTimeout } = require('timers');
+  const { setTimeout } = require("timers");
 
   function wait() {
     if (!connRef) return setTimeout(wait, 500);
@@ -71,39 +73,40 @@ if (!global.__ytvbutton_handler) {
       if (!msg?.key || !msg.message) return;
 
       const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-      if (!sel || !sel.startsWith("ytv_")) return;
+      if (!sel || !sel.startsWith("songdoc_")) return;
 
       const chat = msg.key.remoteJid;
-      const format = sel.replace("ytv_", "");
-      const video = cache.get(chat);
+      const index = Number(sel.replace("songdoc_", ""));
+      const list = cache.get(chat);
 
-      if (!video) {
+      if (!list || !list[index]) {
         await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
         return;
       }
 
+      const info = list[index];
+
       try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
 
-        const apiUrl = `https://chathuraytdl.netlify.app/ytdl?url=${encodeURIComponent(video.url)}&format=${format}`;
-        const res = await axios.get(apiUrl);
-        const data = res.data;
+        const videoData = await ytmp4(info.url, "360"); // You can change 360p to 720p etc.
 
-        if (!data.success || !data.download_url) {
-          return connRef.sendMessage(chat, { text: "❌ Download link not found." }, { quoted: msg });
+        if (!videoData?.download?.url) {
+          return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          video: { url: data.download_url },
+          document: { url: videoData.download.url },
           mimetype: "video/mp4",
-          caption: `🎬 *${video.title}* - ${format}p\nSource: ${video.url}`
+          fileName: `${info.title}.mp4`,
+          caption: `*🎬 ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
         }, { quoted: msg });
 
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
       } catch (e) {
-        console.error("ytvbutton download error:", e);
+        console.error("songdoc download error:", e);
         await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
+        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
       }
     });
   }
