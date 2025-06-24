@@ -1,8 +1,5 @@
 const { cmd } = require('../lib/command');
-const { ytsearch } = require('@dark-yasiya/yt-dl.js');
 const fetch = require("node-fetch");
-
-
 
 const cache = new Map();
 let connRef = null;
@@ -18,7 +15,7 @@ cmd({
 }, async (conn, mek, m, { from, reply, q }) => {
     try {
         connRef = conn;
-        
+
         if (!q) return reply("❓ What video do you want to download? Please provide a search term.");
 
         await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
@@ -27,18 +24,19 @@ cmd({
         const res = await fetch(apiSearch);
         const data = await res.json();
 
-        if (!data?.status || !data?.results?.length) {
+        if (!data?.status || !data?.result?.data?.length) {
             await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
             return reply("❌ No results found.");
         }
 
-        const rows = data.results.map((v, i) => ({
+        // Map results for listMessage
+        const rows = data.result.data.map((v, i) => ({
             title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
             description: `Duration: ${v.timestamp || "N/A"}`,
             rowId: `yt_${i}`
         }));
 
-        cache.set(from, data.results);
+        cache.set(from, data.result.data);
 
         const listMsg = {
             text: `*🎬 YouTube Video Search*\n\nSelect a video below to download.`,
@@ -70,7 +68,7 @@ if (!global.__yt_list_handler) {
 
         connRef.ev.on("messages.upsert", async ({ messages }) => {
             const msg = messages?.[0];
-            if (!msg?.key || !msg.message) return;
+            if (!msg?.key || !msg?.message) return;
 
             const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
             if (!sel || !sel.startsWith("yt_")) return;
@@ -84,8 +82,8 @@ if (!global.__yt_list_handler) {
                 return;
             }
 
-            const { title, thumbnail, timestamp, url } = list[index];
-            const videoUrl = encodeURIComponent(url);
+            const video = list[index];
+            const videoUrl = encodeURIComponent(video.url);
 
             try {
                 await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
@@ -107,8 +105,8 @@ if (!global.__yt_list_handler) {
                 const downloadUrl = data.result.download_url;
 
                 await connRef.sendMessage(chat, {
-                    image: { url: thumbnail },
-                    caption: `🎬 *Title:* ${title}\n⏱️ *Duration:* ${timestamp}\n\n_> Powered by Malvin_`
+                    image: { url: video.thumbnail },
+                    caption: `🎬 *Title:* ${video.title}\n⏱️ *Duration:* ${video.timestamp}\n\n_> Powered by Malvin_`
                 }, { quoted: msg });
 
                 await connRef.sendMessage(chat, {
