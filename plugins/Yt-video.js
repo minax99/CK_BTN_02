@@ -6,9 +6,9 @@ let connRef = null;
 const cache = new Map();
 
 cmd({
-  pattern: "video",
-  alias: ["ytv", "ytvideo"],
-  desc: "Search & download YouTube videos with list picker (Neoxr API)",
+  pattern: "ytv",
+  alias: ["video", "ytvideo"],
+  desc: "Search and download YouTube videos (list style)",
   react: "🎬",
   category: "download",
   filename: __filename
@@ -18,8 +18,8 @@ cmd({
 
     const query = args.join(" ").trim();
     if (!query) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("Type YouTube name or link to search!\nExample: `.video Sitha Handai`");
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
+      return reply("🔍 Type YouTube name or link!\nExample: `.ytv Lelena`");
     }
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
@@ -28,14 +28,14 @@ cmd({
     const results = search.videos.slice(0, 10);
 
     if (!results.length) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
       return reply("❌ No videos found.");
     }
 
     const rows = results.map((v, i) => ({
       title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
       description: `${v.timestamp} | ${v.author.name}`,
-      rowId: `yt_${i}`
+      rowId: `ytv_${i}`
     }));
 
     cache.set(from, results);
@@ -52,16 +52,16 @@ cmd({
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
-    await conn.sendMessage(from, { react: { text: "✅", key: mek.key }});
+    await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
   } catch (e) {
-    console.error("video list error:", e);
-    await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+    console.error("ytv list error:", e);
+    await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
     reply("*ERROR ❗ Something went wrong.*");
   }
 });
 
-if (!global.__video_list_handler__) {
-  global.__video_list_handler__ = true;
+if (!global.__ytv_list_handler__) {
+  global.__ytv_list_handler__ = true;
 
   const { setTimeout } = require('timers');
 
@@ -73,10 +73,10 @@ if (!global.__video_list_handler__) {
       if (!msg?.key || !msg.message) return;
 
       const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-      if (!sel || !sel.startsWith("yt_")) return;
+      if (!sel || !sel.startsWith("ytv_")) return;
 
       const chat = msg.key.remoteJid;
-      const index = Number(sel.replace("yt_", ""));
+      const index = Number(sel.replace("ytv_", ""));
       const list = cache.get(chat);
       if (!list || !list[index]) {
         await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
@@ -86,9 +86,9 @@ if (!global.__video_list_handler__) {
       const info = list[index];
 
       try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
+        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
-        const api = `https://api.neoxr.my.id/api/ytdl2?url=${encodeURIComponent(info.url)}&apikey=neoxrkey`;
+        const api = `https://vihangayt.me/download/ytmp4?url=${encodeURIComponent(info.url)}`;
         const dl = await axios.get(api);
 
         if (!dl.data?.data?.url) {
@@ -102,11 +102,11 @@ if (!global.__video_list_handler__) {
           caption: `*🎬 ${dl.data.data.title || info.title}*\n\n_© Gojo Video Downloader_`
         }, { quoted: msg });
 
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
       } catch (e) {
-        console.error("video download error:", e);
+        console.error("ytv download error:", e);
         await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
+        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
       }
     });
   }
