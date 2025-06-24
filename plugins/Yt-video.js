@@ -1,25 +1,24 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const ytdlp = require("yt-dlp-exec");
-const config = require('../settings');
+const axios = require("axios");
 const cache = new Map();
 let connRef = null;
 
 cmd({
   pattern: "ytv",
   alias: ["video", "yts"],
-  desc: "Search and download YouTube video with Button UI.",
+  desc: "Search and download YouTube videos (Udhanika API).",
   react: "📽️",
   category: "video",
   filename: __filename,
 }, async (conn, mek, m, { from, args, reply }) => {
   try {
     connRef = conn;
-
     const query = args.join(" ").trim();
+
     if (!query) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("📽️ *Video Name Denna!*\nඋදාහරණයක්: `.video lelena`");
+      return reply("📽️ *Video name dena!*\nExample: `.video lelena`");
     }
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
@@ -27,9 +26,9 @@ cmd({
     const search = await yts(query);
     const results = search.videos.slice(0, 10);
 
-    if (!results || results.length === 0) {
+    if (!results.length) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("❌ *Video එකක් හමු නොවුණා!*");
+      return reply("❌ *No videos found!*");
     }
 
     const rows = results.map((v, i) => ({
@@ -58,76 +57,52 @@ cmd({
   }
 });
 
-if (!global.__video_listener_attached) {
-  global.__video_listener_attached = true;
-  const { setTimeout } = require("timers");
+if (!global.__video_handler) {
+  global.__video_handler = true;
 
-  function waitForConn() {
-    if (!connRef) return setTimeout(waitForConn, 500);
+  connRef.ev.on("messages.upsert", async ({ messages }) => {
+    const msg = messages?.[0];
+    if (!msg?.key || !msg.message) return;
 
-    connRef.ev.on("messages.upsert", async ({ messages }) => {
-      const msg = messages?.[0];
-      if (!msg?.key || !msg.message) return;
+    const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
+    if (!sel || !sel.startsWith("video_")) return;
 
-      const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-      if (!sel || !sel.startsWith("video_")) return;
+    const chat = msg.key.remoteJid;
+    const index = Number(sel.replace("video_", ""));
+    const list = cache.get(chat);
 
-      const chat = msg.key.remoteJid;
-      const index = Number(sel.replace("video_", ""));
-      const list = cache.get(chat);
+    if (!list || !list[index]) {
+      await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
+      return;
+    }
 
-      if (!list || !list[index]) {
-        return connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
+    const info = list[index];
+
+    try {
+      await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+
+      const response = await axios.get("https://udhanika.vercel.app/download", {
+        params: { url: info.url },
+      });
+
+      if (!response.data || response.data.status !== "TRUE" || !response.data.download_url) {
+        return await connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
       }
 
-      const info = list[index];
+      await connRef.sendMessage(chat, {
+        video: { url: response.data.download_url },
+        mimetype: "video/mp4",
+        fileName: `${info.title}.mp4`,
+        caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
+      }, { quoted: msg });
 
-      try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+      cache.delete(chat);
+      await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
 
-        const out = await ytdlp(info.url, {
-          dumpSingleJson: true,
-          noWarnings: true,
-          preferFreeFormats: true,
-          addHeader: [
-            "referer: https://www.youtube.com",
-            "user-agent: Mozilla/5.0",
-          ],
-        }).catch(() => null);
-
-        if (!out || !out.formats || !Array.isArray(out.formats)) {
-          return connRef.sendMessage(chat, { text: "❌ Failed to fetch video info!" }, { quoted: msg });
-        }
-
-        const format = out.formats.find(f =>
-          f.ext === "mp4" &&
-          f.acodec !== "none" &&
-          f.vcodec !== "none" &&
-          !f.format_note?.includes("DASH") &&
-          f.url
-        );
-
-        if (!format?.url) {
-          return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
-        }
-
-        await connRef.sendMessage(chat, {
-          video: { url: format.url },
-          mimetype: "video/mp4",
-          fileName: `${info.title}.mp4`,
-          caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
-        }, { quoted: msg });
-
-        cache.delete(chat);
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
-
-      } catch (e) {
-        console.error("Video Download Error:", e);
-        await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
-      }
-    });
-  }
-
-  waitForConn();
+    } catch (err) {
+      console.error("Udhanika download error:", err);
+      await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+      await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
+    }
+  });
 }
