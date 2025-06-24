@@ -1,6 +1,7 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const { ytmp4 } = require("@vreden/youtube_scraper");
+const { ytmp4 } = require("@dark-yasiya/yt-dl.js"); // More reliable package
+const { getBuffer } = require("../lib/functions");
 
 const cache = new Map();
 let connRef = null;
@@ -19,7 +20,7 @@ cmd({
     const query = args.join(" ").trim();
     if (!query) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("🎬 *Video එකක් ගන්න නමක් දාන්න!*\nตัวอย่างเช่น: `.video Believer`");
+      return reply("🎬 *Video එකක් ගන්න නමක් දාන්න!*\nඋදාහරණය: `.video Believer`");
     }
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
@@ -27,7 +28,7 @@ cmd({
     const search = await yts(query);
     const results = search.videos.slice(0, 10);
 
-    if (!results || results.length === 0) {
+    if (!results.length) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
       return reply("❌ *Video එකක් හමු නොවුණා!*");
     }
@@ -89,14 +90,14 @@ if (!global.__video_list_handler) {
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
 
-        const vidData = await ytmp4(info.url, "360");
+        const vidData = await ytmp4(info.url);
 
-        if (!vidData?.download?.url) {
+        if (!vidData?.url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          video: { url: vidData.download.url },
+          video: { url: vidData.url },
           caption: `*🎬 ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
         }, { quoted: msg });
 
