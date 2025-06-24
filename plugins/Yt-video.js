@@ -96,14 +96,15 @@ if (!global.__video_list_handler) {
         const api1 = `https://apis-keith.vercel.app/download/dlmp4?url=${videoUrl}`;
         const api2 = `https://apis.davidcyriltech.my.id/download/ytmp4?url=${videoUrl}`;
 
+        const axiosConfig = { timeout: 10000 }; // 10 sec timeout
         let data;
 
         try {
-          const res1 = await axios.get(api1);
+          const res1 = await axios.get(api1, axiosConfig);
           data = res1.data;
           if (!data?.status || !data?.result?.downloadUrl) throw new Error("Primary API failed");
         } catch {
-          const res2 = await axios.get(api2);
+          const res2 = await axios.get(api2, axiosConfig);
           data = res2.data;
           if (!data?.success || !data?.result?.download_url) throw new Error("Both APIs failed");
         }
@@ -126,7 +127,15 @@ if (!global.__video_list_handler) {
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
       } catch (e) {
         console.error("video download error:", e);
-        await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+
+        if (e.code === 'ECONNABORTED' || e.message.includes("timeout")) {
+          await connRef.sendMessage(chat, { text: "❌ Download API timed out. Please try again later." }, { quoted: msg });
+        } else if (e.response?.status === 504) {
+          await connRef.sendMessage(chat, { text: "❌ Download API server returned 504 (Gateway Timeout). Please try again later." }, { quoted: msg });
+        } else {
+          await connRef.sendMessage(chat, { text: "❌ Failed to download the video. Please try again later." }, { quoted: msg });
+        }
+
         await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
       }
     });
