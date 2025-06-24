@@ -5,7 +5,7 @@ function convertToBool(text, fault = 'true') {
 }
 
 module.exports = {    
-SESSION_ID: process.env.SESSION_ID || '𝐆𝐎𝐉𝐎-𝐌𝐃=T9ZjhYrL#oH-ZLKxJC2Q6Z90IWQXGw9kJqd3qEClXcc81DrQ4uIQ',
+SESSION_ID: process.env.SESSION_ID || '𝐆𝐎𝐉𝐎-𝐌𝐃=r4onBSyA#2wzfd742Lu1rEjs_WMA3PQEjWMOeUnqhOp95i_EQ6_s',
 OWNER_NUMBER: process.env.OWNER_NUMBER || "94742697499",
 ALIVE: process.env.ALIVE || `default`,
 OWNER_NAME: process.env.OWNER_NAME || 'sayura' ,     
