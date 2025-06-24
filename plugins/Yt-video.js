@@ -1,14 +1,44 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
 const { ytmp4 } = require("@vreden/youtube_scraper");
+const axios = require("axios");
+const fs = require("fs").promises;
+const path = require("path");
+const os = require("os");
 
 const cache = new Map();
 let connRef = null;
 
+// Temp download to fix corrupt headers
+async function reUploadToTemp(url) {
+  try {
+    const tempPath = path.join(os.tmpdir(), `vid_${Date.now()}.mp4`);
+    const response = await axios({
+      method: "get",
+      url,
+      responseType: "stream",
+      timeout: 30000,
+    });
+
+    const writer = require("fs").createWriteStream(tempPath);
+    response.data.pipe(writer);
+
+    await new Promise((resolve, reject) => {
+      writer.on("finish", resolve);
+      writer.on("error", reject);
+    });
+
+    return tempPath;
+  } catch (err) {
+    console.error("Download failed:", err.message);
+    return null;
+  }
+}
+
 cmd({
-  pattern: "ytv",
-  alias: ["songmp4doc", "musicdoc"],
-  desc: "Search and download video as document (Button UI).",
+  pattern: "songdoc",
+  alias: ["songdocument", "viddoc"],
+  desc: "Search and download video as document.",
   react: "🎬",
   category: "music",
   filename: __filename,
@@ -19,7 +49,7 @@ cmd({
     const query = args.join(" ").trim();
     if (!query) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("🎥 *Video Name denna!* \nตัวอย่างเช่น: `.songdoc Shape of You`");
+      return reply("🎬 *Video Name Denna!*\nตัวอย่างเช่น: `.songdoc Believer`");
     }
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
@@ -29,7 +59,7 @@ cmd({
 
     if (!results || results.length === 0) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("❌ *Video එකක් හමු නොවුණා!*");
+      return reply("❌ *Video එකක් හමු නොවුණා!*.");
     }
 
     const rows = results.map((v, i) => ({
@@ -47,8 +77,8 @@ cmd({
       buttonText: "📂 View Videos",
       sections: [{
         title: "Search Results",
-        rows
-      }]
+        rows,
+      }],
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
@@ -60,8 +90,8 @@ cmd({
   }
 });
 
-if (!global.__songdoc_handler) {
-  global.__songdoc_handler = true;
+if (!global.__songdoc_list_handler) {
+  global.__songdoc_list_handler = true;
 
   const { setTimeout } = require("timers");
 
@@ -89,23 +119,29 @@ if (!global.__songdoc_handler) {
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
 
-        const videoData = await ytmp4(info.url, "360"); // You can change 360p to 720p etc.
-
+        const videoData = await ytmp4(info.url, "360");
         if (!videoData?.download?.url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
+        const filePath = await reUploadToTemp(videoData.download.url);
+        if (!filePath) {
+          return connRef.sendMessage(chat, { text: "❌ Failed to process video." }, { quoted: msg });
+        }
+
         await connRef.sendMessage(chat, {
-          document: { url: videoData.download.url },
+          document: { url: filePath },
           mimetype: "video/mp4",
           fileName: `${info.title}.mp4`,
-          caption: `*🎬 ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
+          caption: `*🎬 ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
         }, { quoted: msg });
 
         await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
+
+        await fs.unlink(filePath).catch(() => {});
       } catch (e) {
         console.error("songdoc download error:", e);
-        await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+        await connRef.sendMessage(chat, { text: "❌ Failed to download." }, { quoted: msg });
         await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
       }
     });
