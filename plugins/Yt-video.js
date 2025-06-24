@@ -1,116 +1,102 @@
 const { cmd } = require('../lib/command');
-const axios = require('axios');
 const yts = require('yt-search');
+const axios = require('axios');
 
-let connRef = null;
 const cache = new Map();
+let connRef = null;
 
 cmd({
-    pattern: "ytlist",
-    alias: ["ytvlist", "ytvideo"],
-    desc: "Search YouTube videos and download via list selection",
-    react: "🎬",
-    category: "download",
-    filename: __filename
+  pattern: "ytv",
+  alias: ["ytlist", "ytvideo"],
+  desc: "YouTube video search and button-based downloader",
+  react: "🎬",
+  category: "download",
+  filename: __filename
 }, async (conn, mek, m, { from, args, reply }) => {
-    try {
-        connRef = conn;
+  try {
+    connRef = conn;
 
-        const query = args.join(" ").trim();
-        if (!query) {
-            await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-            return reply("🔍 *Provide YouTube name or link!*\nExample: `.ytlist Lelena`");
-        }
+    const query = args.join(" ").trim();
+    if (!query) return reply("🎬 *Type video name or YouTube URL!*");
 
-        await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
+    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
-        const search = await yts(query);
-        const results = search.videos.slice(0, 10);
+    const search = await yts(query);
+    if (!search.videos || !search.videos[0]) return reply("❌ *No results found!*");
 
-        if (!results.length) {
-            await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-            return reply("❌ No results found.");
-        }
+    const video = search.videos[0];
+    cache.set(from, video); // Save per chat session
 
-        const rows = results.map((v, i) => ({
-            title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
-            description: `${v.timestamp} | ${v.author.name}`,
-            rowId: `ytl_${i}`
-        }));
+    const desc = `*🎬 ${video.title}*\n\n` +
+      `🕰 Duration: ${video.timestamp}\n` +
+      `👀 Views: ${video.views}\n` +
+      `📅 Uploaded: ${video.ago}\n\n` +
+      `🔢 *Select Quality:*`;
 
-        cache.set(from, results);
+    const buttons = [
+      { buttonId: 'dl360', buttonText: { displayText: '360P' }, type: 1 },
+      { buttonId: 'dl480', buttonText: { displayText: '480P' }, type: 1 },
+      { buttonId: 'dl720', buttonText: { displayText: '720P' }, type: 1 },
+      { buttonId: 'dl1080', buttonText: { displayText: '1080P' }, type: 1 },
+    ];
 
-        const listMsg = {
-            text: `*🎬 YouTube Search Results*\n\nSelect a video to download below.`,
-            footer: "© Gojo | Video Downloader",
-            title: "🔍 Your Search Result",
-            buttonText: "📂 View Videos",
-            sections: [{
-                title: "Search Results",
-                rows
-            }]
-        };
+    await conn.sendMessage(from, {
+      image: { url: video.thumbnail },
+      caption: desc,
+      buttons,
+      footer: "© Gojo YouTube Downloader"
+    }, { quoted: mek });
 
-        await conn.sendMessage(from, listMsg, { quoted: mek });
-        await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
-
-    } catch (e) {
-        console.error("ytlist error:", e);
-        await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-        reply("*ERROR ❗ Something went wrong.*");
-    }
+  } catch (e) {
+    console.error(e);
+    reply("❌ Something went wrong.");
+  }
 });
 
-if (!global.__ytlist_handler__) {
-    global.__ytlist_handler__ = true;
+if (!global.__ytv_button_handler) {
+  global.__ytv_button_handler = true;
 
-    const { setTimeout } = require('timers');
+  function wait() {
+    if (!connRef) return setTimeout(wait, 500);
 
-    function wait() {
-        if (!connRef) return setTimeout(wait, 500);
+    connRef.ev.on("messages.upsert", async ({ messages }) => {
+      const msg = messages?.[0];
+      if (!msg?.key || !msg.message) return;
 
-        connRef.ev.on("messages.upsert", async ({ messages }) => {
-            const msg = messages?.[0];
-            if (!msg?.key || !msg.message) return;
+      const btnID = msg.message?.buttonsResponseMessage?.selectedButtonId;
+      if (!btnID || !btnID.startsWith("dl")) return;
 
-            const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-            if (!sel || !sel.startsWith("ytl_")) return;
+      const chat = msg.key.remoteJid;
+      const video = cache.get(chat);
+      if (!video) return;
 
-            const chat = msg.key.remoteJid;
-            const index = Number(sel.replace("ytl_", ""));
-            const list = cache.get(chat);
-            if (!list || !list[index]) {
-                await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
-                return;
-            }
+      const quality = btnID.replace("dl", ""); // 360, 480 etc.
 
-            const info = list[index];
+      await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
-            try {
-                await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+      try {
+        const api = `https://yt-api-dl.vercel.app/api/ytmp4?url=${encodeURIComponent(video.url)}`;
+        const res = await axios.get(api);
 
-                const api = `https://apis.davidcyriltech.my.id/download/ytmp4?url=${encodeURIComponent(info.url)}`;
-                const res = await axios.get(api);
+        if (!res.data?.url) {
+          return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
+        }
 
-                if (!res.data?.result?.download_url) {
-                    return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
-                }
+        await connRef.sendMessage(chat, {
+          document: { url: res.data.url },
+          mimetype: 'video/mp4',
+          fileName: `${video.title}-${quality}p.mp4`,
+          caption: `*🎬 ${video.title}*\n> Quality: ${quality}P\n\n© Gojo YouTube Downloader`
+        }, { quoted: msg });
 
-                await connRef.sendMessage(chat, {
-                    document: { url: res.data.result.download_url },
-                    mimetype: 'video/mp4',
-                    fileName: `${res.data.result.title || info.title}.mp4`,
-                    caption: `*🎬 ${res.data.result.title || info.title}*\n\n_© Gojo Video Downloader_`
-                }, { quoted: msg });
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
 
-                await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
-            } catch (e) {
-                console.error("ytlist download error:", e);
-                await connRef.sendMessage(chat, { text: "❌ Failed to download video." }, { quoted: msg });
-                await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
-            }
-        });
-    }
+      } catch (err) {
+        console.error(err);
+        connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+      }
+    });
+  }
 
-    wait();
+  wait();
 }
