@@ -3,12 +3,12 @@ const yts = require('@vreden/youtube_scraper');
 const axios = require('axios');
 
 let connRef = null;
-const cache = new Map(); // chat → result list
+const cache = new Map();
 
 cmd({
   pattern: "ytv",
   alias: ["ytsearch", "ytvideo"],
-  desc: "Search and download YouTube videos (list-based)",
+  desc: "YouTube video search with list picker",
   react: "🎬",
   category: "download",
   filename: __filename
@@ -24,13 +24,14 @@ cmd({
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
-    const results = await yts.search(query);
+    const results = await yts.search(query); // Returns array directly
+
     if (!Array.isArray(results) || results.length === 0) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
       return reply("❌ No videos found.");
     }
 
-    const sliced = results.slice(0, 10); // Limit to 10 results
+    const sliced = results.slice(0, 10); // Max 10 results
 
     const rows = sliced.map((v, i) => ({
       title: v.title.slice(0, 35) + "…",
@@ -38,10 +39,10 @@ cmd({
       rowId: `yt_${i}`
     }));
 
-    cache.set(from, sliced); // save to memory
+    cache.set(from, sliced);
 
     const listMsg = {
-      text: `*🎬 YouTube Search Results*\n\nSelect a video to download below.`,
+      text: `*🎬 YouTube Search Results*\n\nSelect a video to download.`,
       footer: "© Gojo | YouTube Downloader",
       title: "🔍 Your Search Result",
       buttonText: "📂 View Videos",
@@ -55,14 +56,14 @@ cmd({
     await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
 
   } catch (e) {
-    console.error("ytlist error:", e);
+    console.error(e);
     await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
     reply("❌ Something went wrong.");
   }
 });
 
-if (!global.__ytlist_vreden_handler) {
-  global.__ytlist_vreden_handler = true;
+if (!global.__ytlist_handler) {
+  global.__ytlist_handler = true;
 
   const { setTimeout } = require('timers');
 
