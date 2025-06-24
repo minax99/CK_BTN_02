@@ -1,150 +1,124 @@
-const { cmd } = require("../lib/command");
-const yts = require("yt-search");
-const { ytmp4 } = require("@vreden/youtube_scraper");
-const fs = require("fs").promises;
-const path = require("path");
-const os = require("os");
-const axios = require("axios");
+const { cmd } = require('../lib/command');
+const { ytsearch } = require('@dark-yasiya/yt-dl.js');
+const fetch = require("node-fetch");
 
 const cache = new Map();
 let connRef = null;
 
-async function downloadVideo(url) {
-  const tempDir = os.tmpdir();
-  const tempFile = path.join(tempDir, `video_${Date.now()}.mp4`);
-
-  const response = await axios({
-    method: "get",
-    url: url,
-    responseType: "stream",
-    timeout: 30000
-  });
-
-  const writer = require("fs").createWriteStream(tempFile);
-  response.data.pipe(writer);
-
-  await new Promise((resolve, reject) => {
-    writer.on("finish", resolve);
-    writer.on("error", reject);
-  });
-
-  const stats = await fs.stat(tempFile);
-  if (stats.size < 500000) { // Min 500kb size check
-    await fs.unlink(tempFile).catch(() => {});
-    throw new Error("Invalid video file. Size too small.");
-  }
-
-  return tempFile;
-}
-
 cmd({
-  pattern: "viddoc",
-  alias: ["vd", "vdoc"],
-  desc: "Search and download YouTube video as Document.",
-  react: "🎬",
-  category: "video",
-  filename: __filename,
-}, async (conn, mek, m, { from, args, reply }) => {
-  try {
-    connRef = conn;
+    pattern: "video",
+    alias: ["ytvideo", "mp4"],
+    react: "📽",
+    desc: "Download YouTube video (MP4)",
+    category: "download",
+    use: ".video <query>",
+    filename: __filename
+}, async (conn, mek, m, { from, reply, q }) => {
+    try {
+        connRef = conn;
+        
+        if (!q) return reply("❓ What video do you want to download? Please provide a search term.");
 
-    const query = args.join(" ").trim();
-    if (!query) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("🎬 *Video Namak Denna!*\nตัวอย่างเช่น: `.viddoc song name`");
-    }
+        await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
+        const search = await ytsearch(q);
 
-    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
-
-    const search = await yts(query);
-    const results = search.videos.slice(0, 5);
-
-    if (!results || results.length === 0) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("❌ *Video එකක් හමු නොවුණා!*");
-    }
-
-    const rows = results.map((v, i) => ({
-      title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
-      description: `${v.timestamp} | ${v.author.name}`,
-      rowId: `vd_${i}`
-    }));
-
-    cache.set(from, results);
-
-    const listMsg = {
-      text: "*🎬 Video Search Results*\n\nSelect a video to download as document.",
-      footer: "© Gojo | Video Downloader",
-      title: "🔍 Your Search Result",
-      buttonText: "📂 View Videos",
-      sections: [{
-        title: "Search Results",
-        rows
-      }]
-    };
-
-    await conn.sendMessage(from, listMsg, { quoted: mek });
-    await conn.sendMessage(from, { react: { text: "✅", key: mek.key }});
-  } catch (e) {
-    console.error("viddoc error:", e);
-    await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-    reply("*❌ ERROR: Something went wrong!*");
-  }
-});
-
-if (!global.__viddoc_list_handler) {
-  global.__viddoc_list_handler = true;
-
-  const { setTimeout } = require("timers");
-
-  function wait() {
-    if (!connRef) return setTimeout(wait, 500);
-
-    connRef.ev.on("messages.upsert", async ({ messages }) => {
-      const msg = messages?.[0];
-      if (!msg?.key || !msg.message) return;
-
-      const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-      if (!sel || !sel.startsWith("vd_")) return;
-
-      const chat = msg.key.remoteJid;
-      const index = Number(sel.replace("vd_", ""));
-      const list = cache.get(chat);
-
-      if (!list || !list[index]) {
-        await connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
-        return;
-      }
-
-      const info = list[index];
-
-      try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
-
-        const vidData = await ytmp4(info.url, "360"); // Change quality as needed
-
-        if (!vidData?.download?.url) {
-          return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
+        if (!search.results.length) {
+            await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
+            return reply("❌ No results found for your query.");
         }
 
-        const filePath = await downloadVideo(vidData.download.url);
+        const rows = search.results.map((v, i) => ({
+            title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
+            description: `Duration: ${v.timestamp || "N/A"}`,
+            rowId: `yt_${i}`
+        }));
 
-        await connRef.sendMessage(chat, {
-          document: { url: filePath },
-          mimetype: "video/mp4",
-          fileName: `${info.title}.mp4`,
-          caption: `*🎬 ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`
-        }, { quoted: msg });
+        cache.set(from, search.results);
 
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
-        await fs.unlink(filePath).catch(() => {});
-      } catch (e) {
-        console.error("viddoc download error:", e);
-        await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
-      }
-    });
-  }
+        const listMsg = {
+            text: `*🎬 YouTube Video Search*\n\nSelect a video below to download.`,
+            footer: "© Gojo | YouTube Downloader",
+            title: "🔍 Your Search Result",
+            buttonText: "📂 View Videos",
+            sections: [{
+                title: "Search Results",
+                rows
+            }]
+        };
 
-  wait();
+        await conn.sendMessage(from, listMsg, { quoted: mek });
+        await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
+    } catch (error) {
+        console.error(error);
+        reply(`❌ An error occurred: ${error.message}`);
+    }
+});
+
+if (!global.__yt_list_handler) {
+    global.__yt_list_handler = true;
+
+    const { setTimeout } = require('timers');
+
+    function wait() {
+        if (!connRef) return setTimeout(wait, 500);
+
+        connRef.ev.on("messages.upsert", async ({ messages }) => {
+            const msg = messages?.[0];
+            if (!msg?.key || !msg.message) return;
+
+            const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
+            if (!sel || !sel.startsWith("yt_")) return;
+
+            const chat = msg.key.remoteJid;
+            const index = Number(sel.replace("yt_", ""));
+            const list = cache.get(chat);
+
+            if (!list || !list[index]) {
+                await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
+                return;
+            }
+
+            const { title, thumbnail, timestamp, url } = list[index];
+            const videoUrl = encodeURIComponent(url);
+
+            try {
+                await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+
+                const api1 = `https://apis-keith.vercel.app/download/dlmp4?url=${videoUrl}`;
+                const api2 = `https://apis.davidcyriltech.my.id/download/ytmp4?url=${videoUrl}`;
+
+                let data;
+                try {
+                    const res1 = await fetch(api1);
+                    data = await res1.json();
+                    if (!data?.status || !data?.result?.downloadUrl) throw new Error("Primary API failed");
+                } catch {
+                    const res2 = await fetch(api2);
+                    data = await res2.json();
+                    if (!data?.success || !data?.result?.download_url) throw new Error("Both APIs failed");
+                }
+
+                const downloadUrl = data.result.downloadUrl || data.result.download_url;
+
+                await connRef.sendMessage(chat, {
+                    image: { url: thumbnail },
+                    caption: `🎬 *Title:* ${title}\n⏱️ *Duration:* ${timestamp}\n\n_> Powered by Malvin_`
+                }, { quoted: msg });
+
+                await connRef.sendMessage(chat, {
+                    video: { url: downloadUrl },
+                    mimetype: "video/mp4",
+                    caption: `✅ *Downloaded Successfully!*\n\n_> Powered by Malvin_`
+                }, { quoted: msg });
+
+                await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+            } catch (e) {
+                console.error("Download Error:", e);
+                await connRef.sendMessage(chat, { text: "❌ Failed to download video." }, { quoted: msg });
+                await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
+            }
+        });
+    }
+
+    wait();
 }
