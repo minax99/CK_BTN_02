@@ -11,7 +11,7 @@ let connRef = null;
 cmd({
   pattern: 'video',
   alias: ['ytv'],
-  desc: 'Search and download YouTube videos',
+  desc: 'Search and download YouTube videos (no size limits)',
   react: '🎥',
   category: 'download',
   filename: __filename,
@@ -67,51 +67,41 @@ if (!global.__video_list_handler) {
 
   const { setTimeout } = require('timers');
 
+  async function streamToFile(stream, filepath) {
+    return new Promise((resolve, reject) => {
+      const writeStream = fs.createWriteStream(filepath);
+      stream.pipe(writeStream);
+      stream.on('error', reject);
+      writeStream.on('finish', resolve);
+      writeStream.on('error', reject);
+    });
+  }
+
   async function downloadAndSendVideo(chat, video, msg) {
     try {
       await connRef.sendMessage(chat, { react: { text: '⏬', key: msg.key } });
 
       const info = await ytdl.getInfo(video.url);
 
-      // Try to find best mp4 format with audio + video
+      // Find best mp4 format with audio+video
       let format = ytdl.chooseFormat(info.formats, f => f.container === 'mp4' && f.hasAudio && f.hasVideo);
       if (!format) {
-        // fallback: any format with audio & video
         format = ytdl.chooseFormat(info.formats, f => f.hasAudio && f.hasVideo);
       }
-
       if (!format) {
-        return connRef.sendMessage(chat, { text: '❌ No suitable downloadable video format found.' }, { quoted: msg });
+        throw new Error('No suitable video format found');
       }
 
-      // Size check
-      let sizeMB = 0;
-      if (format.contentLength) {
-        sizeMB = Number(format.contentLength) / (1024 * 1024);
-        if (sizeMB > 90) {
-          return connRef.sendMessage(chat, {
-            text: `⚠️ Video is too large (${sizeMB.toFixed(2)} MB) to send.\nYou can download it manually here:\n${video.url}`
-          }, { quoted: msg });
-        }
-      }
-
-      // Prepare temp file path
+      // Temp file setup
       const tmpDir = path.join(os.tmpdir(), 'gojo-videos');
       if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
       const fileNameSafe = video.title.replace(/[^a-zA-Z0-9 ]/g, '') || 'video';
       const filePath = path.join(tmpDir, `${fileNameSafe}-${Date.now()}.mp4`);
 
-      // Stream download to file
-      await new Promise((resolve, reject) => {
-        const stream = ytdl.downloadFromInfo(info, { format });
-        const writeStream = fs.createWriteStream(filePath);
-        stream.pipe(writeStream);
-        stream.on('error', reject);
-        writeStream.on('finish', resolve);
-        writeStream.on('error', reject);
-      });
+      // Download video stream to file
+      await streamToFile(ytdl.downloadFromInfo(info, { format }), filePath);
 
-      // Send file
+      // Send video document
       await connRef.sendMessage(chat, {
         document: fs.readFileSync(filePath),
         mimetype: 'video/mp4',
@@ -119,17 +109,49 @@ if (!global.__video_list_handler) {
         caption: `*🎥 ${video.title}*\nDuration: ${video.timestamp}\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
       }, { quoted: msg });
 
-      // Cleanup temp file
-      fs.unlinkSync(filePath);
+      fs.unlinkSync(filePath); // delete temp file
 
       await connRef.sendMessage(chat, { react: { text: '✅', key: msg.key } });
 
-    } catch (error) {
-      console.error('video download error:', error);
-      await connRef.sendMessage(chat, {
-        text: `❌ Failed to download the video.\nYou can watch it here instead:\n${video.url}`
-      }, { quoted: msg });
-      await connRef.sendMessage(chat, { react: { text: '❌', key: msg.key } });
+    } catch (videoError) {
+      console.error('Video download failed:', videoError);
+
+      // Try audio-only fallback
+      try {
+        const info = await ytdl.getInfo(video.url);
+
+        let format = ytdl.chooseFormat(info.formats, f => f.audioBitrate && !f.hasVideo);
+        if (!format) {
+          throw new Error('No suitable audio-only format found');
+        }
+
+        const tmpDir = path.join(os.tmpdir(), 'gojo-audios');
+        if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+        const fileNameSafe = video.title.replace(/[^a-zA-Z0-9 ]/g, '') || 'audio';
+        const filePath = path.join(tmpDir, `${fileNameSafe}-${Date.now()}.mp3`);
+
+        await streamToFile(ytdl.downloadFromInfo(info, { format }), filePath);
+
+        await connRef.sendMessage(chat, {
+          audio: fs.readFileSync(filePath),
+          mimetype: 'audio/mpeg',
+          ptt: false,
+          fileName: `${fileNameSafe}.mp3`,
+          caption: `🎧 Audio of: *${video.title}*\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
+        }, { quoted: msg });
+
+        fs.unlinkSync(filePath); // delete temp audio file
+
+        await connRef.sendMessage(chat, { react: { text: '✅', key: msg.key } });
+
+      } catch (audioError) {
+        console.error('Audio fallback failed:', audioError);
+
+        await connRef.sendMessage(chat, {
+          text: `❌ Failed to download video and audio.\nYou can watch/listen here instead:\n${video.url}`
+        }, { quoted: msg });
+        await connRef.sendMessage(chat, { react: { text: '❌', key: msg.key } });
+      }
     }
   }
 
