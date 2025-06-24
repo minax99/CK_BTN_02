@@ -1,141 +1,99 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const ytdl = require("ytdl-core");
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
-
-const cache = new Map(); // chatId → video list
+const play = require("play-dl");
+const axios = require("axios");
+const cache = new Map();
 let connRef = null;
 
 cmd({
   pattern: "ytv",
-  alias: ["video"],
+  alias: ["video", "ytvideo"],
+  desc: "Search and download YouTube videos",
   react: "🎥",
-  desc: "Search and download YouTube videos.",
   category: "download",
   filename: __filename,
 }, async (conn, mek, m, { from, args, reply }) => {
   try {
     connRef = conn;
-
     const query = args.join(" ").trim();
-    if (!query) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("❌ Please provide a search term or YouTube URL!\nExample: `.ytv Believer`");
-    }
+    if (!query) return reply("📽️ Provide a search term or YouTube link!");
 
-    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
-
+    // Search videos on YouTube
     const search = await yts(query);
-    if (!search.videos || search.videos.length === 0) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-      return reply("❌ No videos found for your query.");
-    }
+    if (!search.videos.length) return reply("❌ No videos found!");
 
-    const videos = search.videos.slice(0, 10);
-    cache.set(from, videos);
-
-    const rows = videos.map((v, i) => ({
-      title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
+    const results = search.videos.slice(0, 10);
+    const rows = results.map((v, i) => ({
+      title: v.title.length > 40 ? v.title.slice(0, 40) + "…" : v.title,
       description: `${v.timestamp} | ${v.author.name}`,
-      rowId: `ytv_${i}`
+      rowId: `vid_${i}`,
     }));
 
+    cache.set(from, results);
+
     const listMsg = {
-      text: "*🎥 YouTube Video Search Results*\n\nSelect a video to download.",
-      footer: "© Gojo | YouTube Downloader",
-      title: "🔍 Search Results",
-      buttonText: "📹 View Videos",
-      sections: [{
-        title: "Videos",
-        rows
-      }]
+      text: "*🎥 Select a video to download:*",
+      footer: "© Gojo | YouTube Video Downloader",
+      title: "Search Results",
+      buttonText: "View Videos",
+      sections: [{ title: "Videos", rows }],
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
-    await conn.sendMessage(from, { react: { text: "✅", key: mek.key }});
   } catch (e) {
     console.error("ytv search error:", e);
-    await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
-    reply("❌ Error occurred while searching videos.");
+    reply("❌ Something went wrong during search.");
   }
 });
 
-if (!global.__ytv_list_handler) {
-  global.__ytv_list_handler = true;
+if (!global.__ytv_handler) {
+  global.__ytv_handler = true;
 
-  const { setTimeout } = require("timers");
+  connRef?.ev.on("messages.upsert", async ({ messages }) => {
+    const msg = messages?.[0];
+    if (!msg?.key || !msg.message) return;
 
-  function wait() {
-    if (!connRef) return setTimeout(wait, 500);
+    const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
+    if (!sel || !sel.startsWith("vid_")) return;
 
-    connRef.ev.on("messages.upsert", async ({ messages }) => {
-      const msg = messages?.[0];
-      if (!msg?.key || !msg.message) return;
+    const chat = msg.key.remoteJid;
+    const index = Number(sel.replace("vid_", ""));
+    const list = cache.get(chat);
 
-      // Check for list selection
-      const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-      if (!sel || !sel.startsWith("ytv_")) return;
+    if (!list || !list[index]) {
+      await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
+      return;
+    }
 
-      const chat = msg.key.remoteJid;
-      const index = Number(sel.replace("ytv_", ""));
-      const list = cache.get(chat);
+    const videoInfo = list[index];
 
-      if (!list || !list[index]) {
-        await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
+    try {
+      await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+
+      // Get video streams with play-dl
+      const info = await play.video_info(videoInfo.url);
+      const format = play.chooseFormat(info.formats, { quality: "720", filter: "audioandvideo" });
+
+      if (!format || !format.url) {
+        await connRef.sendMessage(chat, { text: "❌ Unable to get download URL!" }, { quoted: msg });
         return;
       }
 
-      const videoInfo = list[index];
+      // Download video buffer
+      const videoBufferResponse = await axios.get(format.url, { responseType: "arraybuffer" });
 
-      try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
+      await connRef.sendMessage(chat, {
+        video: videoBufferResponse.data,
+        mimetype: "video/mp4",
+        fileName: `${videoInfo.title}.mp4`,
+        caption: `🎥 *${videoInfo.title}*\nSource: ${videoInfo.url}\n_Powered by Gojo_`,
+      }, { quoted: msg });
 
-        // Get video info with ytdl-core
-        const info = await ytdl.getInfo(videoInfo.url);
-
-        // Filter formats with video+audio and under 16MB
-        const formats = ytdl.filterFormats(info.formats, "videoandaudio")
-          .filter(f => f.contentLength && Number(f.contentLength) < 16 * 1024 * 1024);
-
-        let format = formats.sort((a, b) => Number(b.contentLength) - Number(a.contentLength))[0];
-        if (!format) {
-          // fallback: smallest video+audio format
-          format = ytdl.filterFormats(info.formats, "videoandaudio")[0];
-          if (!format) throw new Error("No suitable video format found.");
-        }
-
-        // Download video to temp file
-        const tempFilePath = path.join(os.tmpdir(), `${info.videoDetails.videoId}.mp4`);
-        const videoStream = ytdl.downloadFromInfo(info, { format });
-
-        await new Promise((resolve, reject) => {
-          const writeStream = fs.createWriteStream(tempFilePath);
-          videoStream.pipe(writeStream);
-
-          writeStream.on("finish", resolve);
-          writeStream.on("error", reject);
-          videoStream.on("error", reject);
-        });
-
-        // Send video file
-        await connRef.sendMessage(chat, {
-          video: fs.createReadStream(tempFilePath),
-          caption: `🎥 *${info.videoDetails.title}*\n\n_Powered by Gojo_`
-        }, { quoted: msg });
-
-        // Delete temp file
-        fs.unlinkSync(tempFilePath);
-
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
-      } catch (e) {
-        console.error("ytv download error:", e);
-        await connRef.sendMessage(chat, { text: "❌ Failed to download video." }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
-      }
-    });
-  }
-
-  wait();
+      await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+    } catch (e) {
+      console.error("ytv download error:", e);
+      await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+      await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
+    }
+  });
 }
