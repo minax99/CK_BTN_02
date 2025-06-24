@@ -3,7 +3,7 @@ const yts = require("yt-search");
 const axios = require("axios");
 
 let connRef = null;
-const cache = new Map(); // session: chat → result list
+const cache = new Map();
 
 cmd({
   pattern: "video",
@@ -25,7 +25,7 @@ cmd({
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
     const search = await yts(query);
-    const results = search.videos.slice(0, 10); // top 10 results
+    const results = search.videos.slice(0, 10);
 
     if (!results.length) {
       await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
@@ -88,35 +88,27 @@ if (!global.__video_list_handler) {
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
 
-        const apiUrl = `https://p.oceansaver.in/ajax/download.php?format=720&url=${encodeURIComponent(info.url)}&api=dfcb6d76f2f6a9894gjkege8a4ab232222`;
-        console.log("Download API:", apiUrl); // Debug url check
+        const videoId = info.url.split("v=")[1];
+        const veviozUrl = `https://vevioz.com/download/${videoId}`;
 
-        const response = await axios.get(apiUrl);
+        // Scrape VeVioz download page
+        const page = await axios.get(veviozUrl);
+        const links = page.data.match(/href="(https:\/\/.*?\.mp4.*?)"/g);
 
-        if (response.data && response.data.success) {
-          const { id, title } = response.data;
-          const progressUrl = `https://p.oceansaver.in/ajax/progress.php?id=${id}`;
-
-          while (true) {
-            const progress = await axios.get(progressUrl);
-            if (progress.data.success && progress.data.progress === 1000) {
-              const videoBuffer = await axios.get(progress.data.download_url, {
-                responseType: "arraybuffer",
-              });
-              await connRef.sendMessage(chat, {
-                video: videoBuffer.data,
-                caption: `🎥 *${title}*\n\nMade by Gojo MAX`
-              }, { quoted: msg });
-
-              await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
-              break;
-            }
-            await new Promise((r) => setTimeout(r, 5000));
-          }
-        } else {
-          console.log("Download API response error:", response.data);
-          await connRef.sendMessage(chat, { text: "❌ Failed to get video details." }, { quoted: msg });
+        if (!links || !links[0]) {
+          return connRef.sendMessage(chat, { text: "❌ Failed to extract video link." }, { quoted: msg });
         }
+
+        const videoUrl = links[0].replace('href="', '').replace('"', '');
+        console.log("Final Video URL:", videoUrl);
+
+        const videoBuffer = await axios.get(videoUrl, { responseType: "arraybuffer" });
+        await connRef.sendMessage(chat, {
+          video: videoBuffer.data,
+          caption: `🎥 *${info.title}*\n\nMade by Gojo MAX`
+        }, { quoted: msg });
+
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
       } catch (e) {
         console.error("video download error:", e);
         await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
