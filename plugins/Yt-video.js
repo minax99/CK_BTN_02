@@ -2,6 +2,8 @@ const { cmd } = require('../lib/command');
 const { ytsearch } = require('@dark-yasiya/yt-dl.js');
 const fetch = require("node-fetch");
 
+
+
 const cache = new Map();
 let connRef = null;
 
@@ -20,20 +22,23 @@ cmd({
         if (!q) return reply("❓ What video do you want to download? Please provide a search term.");
 
         await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
-        const search = await ytsearch(q);
 
-        if (!search.results.length) {
+        const apiSearch = `https://www.dark-yasiya-api.site/search/yt?text=${encodeURIComponent(q)}`;
+        const res = await fetch(apiSearch);
+        const data = await res.json();
+
+        if (!data?.status || !data?.results?.length) {
             await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-            return reply("❌ No results found for your query.");
+            return reply("❌ No results found.");
         }
 
-        const rows = search.results.map((v, i) => ({
+        const rows = data.results.map((v, i) => ({
             title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
             description: `Duration: ${v.timestamp || "N/A"}`,
             rowId: `yt_${i}`
         }));
 
-        cache.set(from, search.results);
+        cache.set(from, data.results);
 
         const listMsg = {
             text: `*🎬 YouTube Video Search*\n\nSelect a video below to download.`,
@@ -48,6 +53,7 @@ cmd({
 
         await conn.sendMessage(from, listMsg, { quoted: mek });
         await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
+
     } catch (error) {
         console.error(error);
         reply(`❌ An error occurred: ${error.message}`);
@@ -84,18 +90,18 @@ if (!global.__yt_list_handler) {
             try {
                 await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
-                const api1 = `https://yt-api-worker.sayu.workers.dev/?url=${videoUrl}`; // Replace with your Workers link
+                const api1 = `https://www.dark-yasiya-api.site/download/ytmp4?url=${videoUrl}`;
                 const api2 = `https://apis.davidcyriltech.my.id/download/ytmp4?url=${videoUrl}`;
 
                 let data;
                 try {
                     const res1 = await fetch(api1);
                     data = await res1.json();
-                    if (!data?.success || !data?.result?.download_url) throw new Error("Primary API failed");
+                    if (!data?.success || !data?.result?.download_url) throw new Error("Primary API Failed");
                 } catch {
                     const res2 = await fetch(api2);
                     data = await res2.json();
-                    if (!data?.success || !data?.result?.download_url) throw new Error("Both APIs failed");
+                    if (!data?.success || !data?.result?.download_url) throw new Error("Both APIs Failed");
                 }
 
                 const downloadUrl = data.result.download_url;
