@@ -1,64 +1,61 @@
 const { cmd } = require('../lib/command');
-const axios = require('axios');
-const { ytsearch } = require('@dark-yasiya/yt-dl.js');
+const yts = require('yt-search');
+const ytdl = require('ytdl-core');
+const cache = new Map();
 
 let connRef = null;
-const cache = new Map(); // chat → search results cache
 
 cmd({
-  pattern: "video",
-  alias: ["ytvideo", "mp4"],
-  react: "📽",
-  desc: "Search and download YouTube videos (MP4)",
-  category: "download",
-  filename: __filename
+  pattern: 'video',
+  alias: ['ytv'],
+  desc: 'Search and download YouTube videos',
+  react: '🎥',
+  category: 'download',
+  filename: __filename,
 }, async (conn, mek, m, { from, args, reply }) => {
   try {
     connRef = conn;
 
-    const query = args.join(" ").trim();
+    const query = args.join(' ').trim();
     if (!query) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("❓ Please provide a search term for the video.\nExample: `.video funny cats`");
+      await conn.sendMessage(from, { react: { text: '❌', key: mek.key } });
+      return reply('Please provide a search term.\nExample: `.video funny cats`');
     }
 
-    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
+    await conn.sendMessage(from, { react: { text: '🔍', key: mek.key } });
 
-    const search = await ytsearch(query);
-    if (!search.results.length) {
-      await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-      return reply("❌ No videos found for your search.");
+    const r = await yts(query);
+    const videos = r.videos.slice(0, 5);
+    if (videos.length === 0) {
+      await conn.sendMessage(from, { react: { text: '❌', key: mek.key } });
+      return reply('No videos found for your search.');
     }
 
-    // Limit to 10 results
-    const results = search.results.slice(0, 10);
-
-    // Cache the results for this chat
-    cache.set(from, results);
-
-    const rows = results.map((v, i) => ({
-      title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
-      description: v.timestamp ? `Duration: ${v.timestamp}` : "",
-      rowId: `vid_${i}`
+    const rows = videos.map((v, i) => ({
+      title: v.title.length > 40 ? v.title.slice(0, 40) + '…' : v.title,
+      description: `${v.timestamp} | ${v.author.name}`,
+      rowId: `ytv_${i}`
     }));
 
+    cache.set(from, videos);
+
     const listMsg = {
-      text: `🎬 *YouTube Video Search Results*\n\nSelect a video to download:`,
-      footer: "© Gojo | YouTube Downloader",
-      title: "🔍 Search Results",
-      buttonText: "📂 Choose Video",
+      text: `*🎥 YouTube Video Search Results*\n\nSelect a video to download below.`,
+      footer: '© Gojo | YouTube Downloader',
+      title: '🔍 Search Results',
+      buttonText: '📂 View Videos',
       sections: [{
-        title: "Videos",
+        title: 'Videos',
         rows
       }]
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
-    await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
+    await conn.sendMessage(from, { react: { text: '✅', key: mek.key } });
   } catch (e) {
-    console.error("video command error:", e);
-    await conn.sendMessage(from, { react: { text: "❌", key: mek.key } });
-    reply("❌ An error occurred while searching videos.");
+    console.error('video cmd error:', e);
+    await conn.sendMessage(from, { react: { text: '❌', key: mek.key } });
+    reply('*ERROR ❗ Something went wrong.*');
   }
 });
 
@@ -70,73 +67,48 @@ if (!global.__video_list_handler) {
   function wait() {
     if (!connRef) return setTimeout(wait, 500);
 
-    connRef.ev.on("messages.upsert", async ({ messages }) => {
+    connRef.ev.on('messages.upsert', async ({ messages }) => {
       const msg = messages?.[0];
       if (!msg?.key || !msg.message) return;
 
       const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-      if (!sel || !sel.startsWith("vid_")) return;
+      if (!sel || !sel.startsWith('ytv_')) return;
 
       const chat = msg.key.remoteJid;
-      const index = Number(sel.replace("vid_", ""));
+      const index = Number(sel.replace('ytv_', ''));
       const list = cache.get(chat);
       if (!list || !list[index]) {
-        await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
+        await connRef.sendMessage(chat, { text: '❌ Session expired. Please search again.' }, { quoted: msg });
         return;
       }
 
-      const info = list[index];
+      const video = list[index];
 
       try {
-        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
+        await connRef.sendMessage(chat, { react: { text: '⏬', key: msg.key } });
 
-        const videoUrl = encodeURIComponent(info.url);
+        // Get direct video URL via ytdl-core
+        const info = await ytdl.getInfo(video.url);
+        // Find best video format with both audio and video, mp4 preferably
+        const format = ytdl.chooseFormat(info.formats, { quality: 'highest', filter: (f) => f.container === 'mp4' && f.hasAudio && f.hasVideo });
 
-        // APIs fallback
-        const api1 = `https://apis-keith.vercel.app/download/dlmp4?url=${videoUrl}`;
-        const api2 = `https://apis.davidcyriltech.my.id/download/ytmp4?url=${videoUrl}`;
-
-        const axiosConfig = { timeout: 10000 }; // 10 sec timeout
-        let data;
-
-        try {
-          const res1 = await axios.get(api1, axiosConfig);
-          data = res1.data;
-          if (!data?.status || !data?.result?.downloadUrl) throw new Error("Primary API failed");
-        } catch {
-          const res2 = await axios.get(api2, axiosConfig);
-          data = res2.data;
-          if (!data?.success || !data?.result?.download_url) throw new Error("Both APIs failed");
+        if (!format || !format.url) {
+          return connRef.sendMessage(chat, { text: '❌ Unable to retrieve download link!' }, { quoted: msg });
         }
 
-        const downloadUrl = data.result.downloadUrl || data.result.download_url;
-
-        // Send video thumbnail + info first
+        // Send as document (video can be large so better as document)
         await connRef.sendMessage(chat, {
-          image: { url: info.thumbnail },
-          caption: `🎬 *${info.title}*\nDuration: ${info.timestamp || "N/A"}\n🔗 Link: ${info.url}\n\nPowered by Gojo`
+          document: { url: format.url },
+          mimetype: 'video/mp4',
+          fileName: `${video.title.replace(/[^a-zA-Z0-9 ]/g, '')}.mp4`,
+          caption: `*🎥 ${video.title}*\n\nDuration: ${video.timestamp}\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
         }, { quoted: msg });
 
-        // Send video file/video stream
-        await connRef.sendMessage(chat, {
-          video: { url: downloadUrl },
-          mimetype: "video/mp4",
-          caption: `🎬 *Video Downloaded Successfully!*\n\nPowered by Gojo`
-        }, { quoted: msg });
-
-        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+        await connRef.sendMessage(chat, { react: { text: '✅', key: msg.key } });
       } catch (e) {
-        console.error("video download error:", e);
-
-        if (e.code === 'ECONNABORTED' || e.message.includes("timeout")) {
-          await connRef.sendMessage(chat, { text: "❌ Download API timed out. Please try again later." }, { quoted: msg });
-        } else if (e.response?.status === 504) {
-          await connRef.sendMessage(chat, { text: "❌ Download API server returned 504 (Gateway Timeout). Please try again later." }, { quoted: msg });
-        } else {
-          await connRef.sendMessage(chat, { text: "❌ Failed to download the video. Please try again later." }, { quoted: msg });
-        }
-
-        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
+        console.error('video download error:', e);
+        await connRef.sendMessage(chat, { text: '❌ Failed to download the video.' }, { quoted: msg });
+        await connRef.sendMessage(chat, { react: { text: '❌', key: msg.key } });
       }
     });
   }
