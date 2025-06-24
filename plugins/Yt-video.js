@@ -1,61 +1,61 @@
 const { cmd } = require('../lib/command');
 const yts = require('yt-search');
 const { fetchJson } = require('../lib/functions');
+const axios = require('axios');
 
 const cache = new Map();
 let connRef = null;
 
 cmd({
-  pattern: "video",
-  alias: ["ytv", "ytvideo"],
-  desc: "Search and download YouTube videos with button-based quality picker",
+  pattern: "ytlist",
+  alias: ["ytv"],
+  desc: "Search YouTube videos and download with PastPP style List menu.",
   react: "🎬",
   category: "download",
   filename: __filename
-}, async (conn, mek, m, { from, args, q, reply }) => {
+}, async (conn, mek, m, { from, args, reply }) => {
   try {
     connRef = conn;
 
     const query = args.join(" ").trim();
-    if (!query) return reply("🎬 *Please provide a YouTube name or link!*");
+    if (!query) return reply("🎬 *Please provide a YouTube video name!*");
 
     await conn.sendMessage(from, { react: { text: "🔍", key: mek.key } });
 
     const search = await yts(query);
-    const video = search.videos[0];
+    const results = search.videos.slice(0, 8); 
 
-    if (!video) return reply("❌ *No video found!*");
+    if (!results || results.length === 0) return reply("❌ *No video results found!*");
 
-    cache.set(from, video); // Store video details per chat
+    const rows = results.map((v, i) => ({
+      title: v.title.length > 35 ? v.title.slice(0, 35) + "…" : v.title,
+      description: `${v.timestamp} | ${v.author.name}`,
+      rowId: `ytv_${i}`
+    }));
 
-    const caption = `*🎬 ${video.title}*\n\n` +
-      `🕰 *Duration:* ${video.timestamp}\n` +
-      `👀 *Views:* ${video.views}\n` +
-      `📅 *Uploaded:* ${video.ago}\n\n` +
-      `🔢 *Select Quality to Download:*`;
+    cache.set(from, results);
 
-    const buttons = [
-      { buttonId: 'yt360', buttonText: { displayText: '360P' }, type: 1 },
-      { buttonId: 'yt480', buttonText: { displayText: '480P' }, type: 1 },
-      { buttonId: 'yt720', buttonText: { displayText: '720P' }, type: 1 },
-      { buttonId: 'yt1080', buttonText: { displayText: '1080P' }, type: 1 },
-    ];
+    const listMsg = {
+      text: `*🎬 YouTube Search Results*\n\nSelect a video below to download.`,
+      footer: "© Gojo | Video Downloader",
+      title: "🔍 Search Results",
+      buttonText: "🎥 View Videos",
+      sections: [{ title: "Videos Found", rows }]
+    };
 
-    await conn.sendMessage(from, {
-      image: { url: video.thumbnail },
-      caption,
-      buttons,
-      footer: "© Gojo Video Downloader"
-    }, { quoted: mek });
+    await conn.sendMessage(from, listMsg, { quoted: mek });
+    await conn.sendMessage(from, { react: { text: "✅", key: mek.key } });
 
   } catch (e) {
-    console.error("video error:", e);
+    console.error("ytlist error:", e);
     reply("❌ Something went wrong.");
   }
 });
 
-if (!global.__ytvideo_button_handler) {
-  global.__ytvideo_button_handler = true;
+if (!global.__ytlist_handler) {
+  global.__ytlist_handler = true;
+
+  const { setTimeout } = require('timers');
 
   function wait() {
     if (!connRef) return setTimeout(wait, 500);
@@ -64,32 +64,40 @@ if (!global.__ytvideo_button_handler) {
       const msg = messages?.[0];
       if (!msg?.key || !msg.message) return;
 
-      const btnID = msg.message?.buttonsResponseMessage?.selectedButtonId;
-      if (!btnID || !btnID.startsWith("yt")) return;
+      const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
+      if (!sel || !sel.startsWith("ytv_")) return;
 
       const chat = msg.key.remoteJid;
-      const video = cache.get(chat);
-      if (!video) return;
-
-      const quality = btnID.replace("yt", ""); // 360, 480, etc.
-
-      await connRef.sendMessage(chat, { react: { text: "⬇️", key: msg.key } });
-
-      const api = `https://sadiya-tech-apis.vercel.app/download/ytdl?url=${encodeURIComponent(video.url)}&format=${quality}&apikey=sadiya`;
-      const res = await fetchJson(api);
-
-      if (!res.result?.download) {
-        return connRef.sendMessage(chat, { text: "❌ Download link not found." }, { quoted: msg });
+      const index = Number(sel.replace("ytv_", ""));
+      const list = cache.get(chat);
+      if (!list || !list[index]) {
+        return connRef.sendMessage(chat, { text: "❌ Session expired. Search again." }, { quoted: msg });
       }
 
-      await connRef.sendMessage(chat, {
-        document: { url: res.result.download },
-        mimetype: "video/mp4",
-        fileName: `${res.result.title}-${quality}p.mp4`,
-        caption: `*🎬 ${res.result.title}*\n> *${quality}P*\n\n© Gojo Video Downloader`
-      }, { quoted: msg });
+      const video = list[index];
 
-      await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+      try {
+        await connRef.sendMessage(chat, { react: { text: "⬇️", key: msg.key } });
+
+        const api = `https://sadiya-tech-apis.vercel.app/download/ytdl?url=${encodeURIComponent(video.url)}&format=720&apikey=sadiya`;
+        const res = await fetchJson(api);
+
+        if (!res.result?.download) {
+          return connRef.sendMessage(chat, { text: "❌ Download link not found." }, { quoted: msg });
+        }
+
+        await connRef.sendMessage(chat, {
+          document: { url: res.result.download },
+          mimetype: "video/mp4",
+          fileName: `${res.result.title}-720p.mp4`,
+          caption: `*🎬 ${res.result.title}*\n> *720P Video*\n\n© Gojo Downloader`
+        }, { quoted: msg });
+
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
+      } catch (e) {
+        console.error("ytlist download error:", e);
+        await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
+      }
     });
   }
 
