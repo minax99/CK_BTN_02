@@ -64,6 +64,7 @@
     "wa-sticker-formatter": "^4.4.4",
     "wa_set_pkg": "1.0.5",
     "ytdl-core": "latest",
+    "yt-dlp-exec": "3.0.22",
     "play-dl": "latest",
     "yt-search": "2.11.1"
   }
