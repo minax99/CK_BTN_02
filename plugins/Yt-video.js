@@ -1,6 +1,6 @@
 const { cmd } = require("../lib/command");
 const yts = require("yt-search");
-const { ytmp4 } = require("@vreden/youtube_scraper");
+const ytdl = require("ytdl-core");
 const config = require('../settings');
 const cache = new Map();
 let connRef = null;
@@ -88,14 +88,15 @@ if (!global.__video_listener_attached) {
       try {
         await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
 
-        const videoData = await ytmp4(info.url, "128");
+        const ytInfo = await ytdl.getInfo(info.url);
+        const format = ytdl.chooseFormat(ytInfo.formats, { quality: '18' }); // mp4 360p
 
-        if (!videoData?.download?.url) {
+        if (!format?.url) {
           return connRef.sendMessage(chat, { text: "❌ Download link not found!" }, { quoted: msg });
         }
 
         await connRef.sendMessage(chat, {
-          video: { url: videoData.download.url },
+          video: { url: format.url },
           mimetype: "video/mp4",
           fileName: `${info.title}.mp4`,
           caption: `*📽️ ${info.title}*\n\nSource: ${info.url}\n_Powered by Gojo_`,
