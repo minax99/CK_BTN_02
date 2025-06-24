@@ -16,84 +16,100 @@ cmd({
   try {
     connRef = conn;
     const query = args.join(" ").trim();
-    if (!query) return reply("📽️ Provide a search term or YouTube link!");
+    if (!query) {
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+      return reply("📽️ *වීඩියෝ නමක් හෝ YouTube ලින්ක් එකක් දෙන්න!*");
+    }
 
-    // Search videos on YouTube
+    await conn.sendMessage(from, { react: { text: "🔍", key: mek.key }});
+
     const search = await yts(query);
-    if (!search.videos.length) return reply("❌ No videos found!");
-
     const results = search.videos.slice(0, 10);
+
+    if (!results.length) {
+      await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+      return reply("❌ *වීඩියෝ හමු නොවුණා!*");
+    }
+
     const rows = results.map((v, i) => ({
       title: v.title.length > 40 ? v.title.slice(0, 40) + "…" : v.title,
       description: `${v.timestamp} | ${v.author.name}`,
-      rowId: `vid_${i}`,
+      rowId: `vid_${i}`
     }));
 
     cache.set(from, results);
 
     const listMsg = {
-      text: "*🎥 Select a video to download:*",
-      footer: "© Gojo | YouTube Video Downloader",
-      title: "Search Results",
-      buttonText: "View Videos",
-      sections: [{ title: "Videos", rows }],
+      text: "*🎥 වීඩියෝ තෝරන්න:*",
+      footer: "© Gojo | YouTube Downloader",
+      title: "සෙවුම් ප්‍රතිඵල",
+      buttonText: "වීඩියෝ බලන්න",
+      sections: [{ title: "වීඩියෝ", rows }]
     };
 
     await conn.sendMessage(from, listMsg, { quoted: mek });
+    await conn.sendMessage(from, { react: { text: "✅", key: mek.key }});
   } catch (e) {
-    console.error("ytv search error:", e);
-    reply("❌ Something went wrong during search.");
+    console.error("ytv සෙවුම් දෝෂය:", e);
+    await conn.sendMessage(from, { react: { text: "❌", key: mek.key }});
+    reply("❌ සෙවීමේදී දෝෂයක් සිදු විය.");
   }
 });
 
-if (!global.__ytv_handler) {
-  global.__ytv_handler = true;
+if (!global.__ytv_list_handler) {
+  global.__ytv_list_handler = true;
 
-  connRef?.ev.on("messages.upsert", async ({ messages }) => {
-    const msg = messages?.[0];
-    if (!msg?.key || !msg.message) return;
+  const { setTimeout } = require("timers");
 
-    const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
-    if (!sel || !sel.startsWith("vid_")) return;
+  function wait() {
+    if (!connRef) return setTimeout(wait, 500);
 
-    const chat = msg.key.remoteJid;
-    const index = Number(sel.replace("vid_", ""));
-    const list = cache.get(chat);
+    connRef.ev.on("messages.upsert", async ({ messages }) => {
+      const msg = messages?.[0];
+      if (!msg?.key || !msg.message) return;
 
-    if (!list || !list[index]) {
-      await connRef.sendMessage(chat, { text: "❌ Session expired. Please search again." }, { quoted: msg });
-      return;
-    }
+      const sel = msg.message.listResponseMessage?.singleSelectReply?.selectedRowId;
+      if (!sel || !sel.startsWith("vid_")) return;
 
-    const videoInfo = list[index];
+      const chat = msg.key.remoteJid;
+      const index = Number(sel.replace("vid_", ""));
+      const list = cache.get(chat);
 
-    try {
-      await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key } });
-
-      // Get video streams with play-dl
-      const info = await play.video_info(videoInfo.url);
-      const format = play.chooseFormat(info.formats, { quality: "720", filter: "audioandvideo" });
-
-      if (!format || !format.url) {
-        await connRef.sendMessage(chat, { text: "❌ Unable to get download URL!" }, { quoted: msg });
+      if (!list || !list[index]) {
+        await connRef.sendMessage(chat, { text: "❌ කාලය ඉකුත් වුණා. නැවත සෙවීමක් කරන්න." }, { quoted: msg });
         return;
       }
 
-      // Download video buffer
-      const videoBufferResponse = await axios.get(format.url, { responseType: "arraybuffer" });
+      const videoInfo = list[index];
 
-      await connRef.sendMessage(chat, {
-        video: videoBufferResponse.data,
-        mimetype: "video/mp4",
-        fileName: `${videoInfo.title}.mp4`,
-        caption: `🎥 *${videoInfo.title}*\nSource: ${videoInfo.url}\n_Powered by Gojo_`,
-      }, { quoted: msg });
+      try {
+        await connRef.sendMessage(chat, { react: { text: "⏬", key: msg.key }});
 
-      await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key } });
-    } catch (e) {
-      console.error("ytv download error:", e);
-      await connRef.sendMessage(chat, { text: "❌ Failed to download the video." }, { quoted: msg });
-      await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key } });
-    }
-  });
+        const info = await play.video_info(videoInfo.url);
+        const format = play.chooseFormat(info.formats, { quality: "720", filter: "audioandvideo" });
+
+        if (!format || !format.url) {
+          await connRef.sendMessage(chat, { text: "❌ බාගැනීමට URL එකක් හමු නොවුණා!" }, { quoted: msg });
+          return;
+        }
+
+        const videoBuffer = await axios.get(format.url, { responseType: "arraybuffer" });
+
+        await connRef.sendMessage(chat, {
+          video: videoBuffer.data,
+          mimetype: "video/mp4",
+          fileName: `${videoInfo.title}.mp4`,
+          caption: `🎥 *${videoInfo.title}*\nSource: ${videoInfo.url}\n_Powered by Gojo_`
+        }, { quoted: msg });
+
+        await connRef.sendMessage(chat, { react: { text: "✅", key: msg.key }});
+      } catch (e) {
+        console.error("ytv බාගැනීමේ දෝෂය:", e);
+        await connRef.sendMessage(chat, { text: "❌ වීඩියෝ බාගැනීමට අසමත් විය." }, { quoted: msg });
+        await connRef.sendMessage(chat, { react: { text: "❌", key: msg.key }});
+      }
+    });
+  }
+
+  wait();
 }
