@@ -1,6 +1,9 @@
 const { cmd } = require('../lib/command');
 const yts = require('yt-search');
 const ytdl = require('ytdl-core');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
 const cache = new Map();
 
 let connRef = null;
@@ -64,6 +67,72 @@ if (!global.__video_list_handler) {
 
   const { setTimeout } = require('timers');
 
+  async function downloadAndSendVideo(chat, video, msg) {
+    try {
+      await connRef.sendMessage(chat, { react: { text: '⏬', key: msg.key } });
+
+      const info = await ytdl.getInfo(video.url);
+
+      // Try to find best mp4 format with audio + video
+      let format = ytdl.chooseFormat(info.formats, f => f.container === 'mp4' && f.hasAudio && f.hasVideo);
+      if (!format) {
+        // fallback: any format with audio & video
+        format = ytdl.chooseFormat(info.formats, f => f.hasAudio && f.hasVideo);
+      }
+
+      if (!format) {
+        return connRef.sendMessage(chat, { text: '❌ No suitable downloadable video format found.' }, { quoted: msg });
+      }
+
+      // Size check
+      let sizeMB = 0;
+      if (format.contentLength) {
+        sizeMB = Number(format.contentLength) / (1024 * 1024);
+        if (sizeMB > 90) {
+          return connRef.sendMessage(chat, {
+            text: `⚠️ Video is too large (${sizeMB.toFixed(2)} MB) to send.\nYou can download it manually here:\n${video.url}`
+          }, { quoted: msg });
+        }
+      }
+
+      // Prepare temp file path
+      const tmpDir = path.join(os.tmpdir(), 'gojo-videos');
+      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+      const fileNameSafe = video.title.replace(/[^a-zA-Z0-9 ]/g, '') || 'video';
+      const filePath = path.join(tmpDir, `${fileNameSafe}-${Date.now()}.mp4`);
+
+      // Stream download to file
+      await new Promise((resolve, reject) => {
+        const stream = ytdl.downloadFromInfo(info, { format });
+        const writeStream = fs.createWriteStream(filePath);
+        stream.pipe(writeStream);
+        stream.on('error', reject);
+        writeStream.on('finish', resolve);
+        writeStream.on('error', reject);
+      });
+
+      // Send file
+      await connRef.sendMessage(chat, {
+        document: fs.readFileSync(filePath),
+        mimetype: 'video/mp4',
+        fileName: `${fileNameSafe}.mp4`,
+        caption: `*🎥 ${video.title}*\nDuration: ${video.timestamp}\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
+      }, { quoted: msg });
+
+      // Cleanup temp file
+      fs.unlinkSync(filePath);
+
+      await connRef.sendMessage(chat, { react: { text: '✅', key: msg.key } });
+
+    } catch (error) {
+      console.error('video download error:', error);
+      await connRef.sendMessage(chat, {
+        text: `❌ Failed to download the video.\nYou can watch it here instead:\n${video.url}`
+      }, { quoted: msg });
+      await connRef.sendMessage(chat, { react: { text: '❌', key: msg.key } });
+    }
+  }
+
   function wait() {
     if (!connRef) return setTimeout(wait, 500);
 
@@ -83,48 +152,7 @@ if (!global.__video_list_handler) {
       }
 
       const video = list[index];
-
-      try {
-        await connRef.sendMessage(chat, { react: { text: '⏬', key: msg.key } });
-
-        // Get video info
-        const info = await ytdl.getInfo(video.url);
-
-        // Choose best mp4 format with audio & video
-        const format = ytdl.chooseFormat(info.formats, {
-          quality: 'highest',
-          filter: (f) => f.container === 'mp4' && f.hasAudio && f.hasVideo
-        });
-
-        if (!format || !format.url) {
-          return connRef.sendMessage(chat, { text: '❌ Unable to retrieve a downloadable video format!' }, { quoted: msg });
-        }
-
-        // Size check (if available)
-        let sizeMB = 0;
-        if (format.contentLength) {
-          sizeMB = Number(format.contentLength) / (1024 * 1024);
-        }
-
-        if (sizeMB > 90) { // limit to ~90MB to be safe on WhatsApp
-          return connRef.sendMessage(chat, {
-            text: `⚠️ Video is too large to send (${sizeMB.toFixed(2)} MB).\nPlease download manually:\n${video.url}`
-          }, { quoted: msg });
-        }
-
-        await connRef.sendMessage(chat, {
-          document: { url: format.url },
-          mimetype: 'video/mp4',
-          fileName: `${video.title.replace(/[^a-zA-Z0-9 ]/g, '')}.mp4`,
-          caption: `*🎥 ${video.title}*\nDuration: ${video.timestamp}\nAuthor: ${video.author.name}\n\nSource: ${video.url}\n_Powered by sayura_`
-        }, { quoted: msg });
-
-        await connRef.sendMessage(chat, { react: { text: '✅', key: msg.key } });
-      } catch (e) {
-        console.error('video download error:', e);
-        await connRef.sendMessage(chat, { text: '❌ Failed to download the video.' }, { quoted: msg });
-        await connRef.sendMessage(chat, { react: { text: '❌', key: msg.key } });
-      }
+      downloadAndSendVideo(chat, video, msg);
     });
   }
 
