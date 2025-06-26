@@ -90,42 +90,37 @@ Hello  Ｉ ａｍ   𝗚𝗢𝗝𝗢 𝗠𝗗 𝗩1 ❯❯ 
 cmd({
     pattern: "dlmenu",
     react: "🎬",
-    desc: "Download Menu",
+    desc: "Download Menu Text List",
     category: "download",
     filename: __filename
 }, async (conn, mek, m, { reply, prefix }) => {
     try {
-        let teksnya = `*🎬 𝗚𝗢𝗝𝗢 𝗗𝗢𝗪𝗡𝗟𝗢𝗔𝗗 𝗠𝗘𝗡𝗨 🎬*\n_Select an option from below:_`;
+        let teksnya = `🎬 *GOJO Download Menu* 🎬
 
-        let dlOptions = [
-            { title: "YouTube Video 🇱🇰", description: "Download YouTube Videos", id: `${prefix}video` },
-            { title: "YouTube Song 🇱🇰", description: "Download YouTube Audio", id: `${prefix}song` },
-            { title: "TikTok Video 🇱🇰", description: "Download TikTok Video (No Watermark)", id: `${prefix}tiktok` },
-            { title: "Instagram Reel 🇱🇰", description: "Download Instagram Video", id: `${prefix}instagram` },
-        ];
+╭─────────────⭓
+│ 📥 *YouTube Video* 
+│ ➤ ${prefix}video <link or search>
+│ 
+│ 🎵 *YouTube Song* 
+│ ➤ ${prefix}song <link or search>
+│ 
+│ 🎯 *TikTok Video* 
+│ ➤ ${prefix}tiktok <link>
+│ 
+│ 🎬 *Instagram Reel* 
+│ ➤ ${prefix}instagram <link>
+╰─────────────⭓
 
-        let sections = [
-            {
-                title: "Download Options",
-                highlight_label: "DOWNLOAD X MENU",
-                rows: dlOptions
-            }
-        ];
+_Use any command with proper link or keyword_`;
 
-        let buttons = [
-            {
-                buttonId: "action",
-                buttonText: { displayText: "Select Download Option" },
-                type: 4,
-                nativeFlowInfo: {
-                    name: "single_select",
-                    paramsJson: JSON.stringify({
-                        title: "Choose Download Type 🎬",
-                        sections: sections
-                    })
-                }
-            }
-        ];
+        reply(teksnya);
+
+    } catch (e) {
+        console.error(e);
+        reply(`Error: ${e.message}`);
+    }
+});
+
 
         conn.sendMessage(m.chat, {
             buttons,
