@@ -1,8 +1,8 @@
 const { cmd } = require('../lib/command');
-const config = require('../settings');
 const os = require('os');
 const { runtime } = require('../lib/functions');
 
+// ===== MAIN MENU (List Message) =====
 cmd({
     pattern: "menu",
     react: "📂",
@@ -11,41 +11,47 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { reply, prefix }) => {
     try {
-        let teksnya = `
-Hello  Ｉ ａｍ   𝗚𝗢𝗝𝗢 𝗠𝗗 𝗩1 ❯❯  
-╭────────────────────●●► 
-| *🛠️  𝙑𝙀𝙍𝙎𝙄𝙊𝙉:* ${require("../package.json").version} 
-| *📡  𝙈𝙀𝙈𝙊𝙍𝙔:* ${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)}MB / ${Math.round(require('os').totalmem() / 1024 / 1024)}MB 
-| *⏱️  𝗥𝗨𝗡𝗧𝗜𝗠𝗘:* ${runtime(process.uptime())} 
-╰─────────────────────●●► 
+        const sections = [
+            {
+                title: "Main Menu Sections",
+                rows: [
+                    { title: "OWNER MENU 🇱🇰", description: "Bot Owner Only Commands", rowId: `${prefix}ownermenu` },
+                    { title: "DOWNLOAD MENU 🇱🇰", description: "Download related commands", rowId: `${prefix}dlmenu` },
+                    { title: "LOGO MENU 🇱🇰", description: "Logo related commands", rowId: `${prefix}logomenu` },
+                    { title: "CONVERT MENU 🇱🇰", description: "Convert media commands", rowId: `${prefix}convertmenu` },
+                    { title: "GROUP MENU 🇱🇰", description: "Group related commands", rowId: `${prefix}groupmenu` },
+                    { title: "AI MENU 🇱🇰", description: "AI commands", rowId: `${prefix}aimenu` },
+                    { title: "ANIME MENU 🇱🇰", description: "Anime search commands", rowId: `${prefix}animemenu` },
+                    { title: "FUN MENU 🇱🇰", description: "Fun commands", rowId: `${prefix}funmenu` },
+                    { title: "MAIN MENU 🇱🇰", description: "Owner bug commands", rowId: `${prefix}mainmenu` },
+                    { title: "OTHER MENU 🇱🇰", description: "Random commands", rowId: `${prefix}othermenu` }
+                ]
+            }
+        ];
 
-🎥 *𝗚𝗢𝗝𝗢 𝗠𝗗 𝗠𝗘𝗡𝗨 𝗟𝗜𝗦𝗧* 🎥`;
+        const listMessage = {
+            text: `👋 Hello! I am GOJO MD V1
+╭─────────────────────────────
+| *🛠️ VERSION:* ${require("../package.json").version}
+| *📡 MEMORY:* ${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)}MB / ${Math.round(os.totalmem() / 1024 / 1024)}MB
+| *⏱️ RUNTIME:* ${runtime(process.uptime())}
+╰─────────────────────────────
 
-        let imageUrl = "https://raw.githubusercontent.com/gojo18888/Photo-video-/refs/heads/main/file_000000003a2861fd8da00091a32a065a.png";
+*Select a menu section:*`,
+            footer: "© GOJO BOT",
+            title: "GOJO MAIN MENU",
+            buttonText: "Open Menu",
+            sections
+        };
 
-        await conn.sendMessage(m.chat, {
-            image: { url: imageUrl },
-            caption: teksnya,
-            footer: "GOJO MENU SYSTEM",
-            buttons: [
-                { buttonId: `${prefix}ownermenu`, buttonText: { displayText: "OWNER MENU 🇱🇰" }, type: 1 },
-                { buttonId: `${prefix}dlmenu`, buttonText: { displayText: "DOWNLOAD MENU 🇱🇰" }, type: 1 },
-                { buttonId: `${prefix}logomenu`, buttonText: { displayText: "LOGO MENU 🇱🇰" }, type: 1 }
-            ],
-            headerType: 4
-        }, { quoted: mek });
-
+        await conn.sendMessage(m.chat, listMessage, { quoted: mek });
     } catch (e) {
         console.error(e);
         reply(`Error: ${e.message}`);
     }
 });
 
-
-// =========================
-// 📥 DOWNLOAD MENU - TEXT ONLY, NO BUTTON
-// =========================
-
+// ===== DOWNLOAD MENU (Plain Text, No Buttons) =====
 cmd({
     pattern: "dlmenu",
     react: "🎬",
@@ -54,28 +60,62 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { reply, prefix }) => {
     try {
-        let teksnya = `🎬 *𝗚𝗢𝗝𝗢 𝗗𝗢𝗪𝗡𝗟𝗢𝗔𝗗 𝗠𝗘𝗡𝗨* 🎬
+        const text = `🎬 *GOJO DOWNLOAD MENU* 🎬
 
-ඔබට පහත Command භාවිතා කර Download කරගන්න පුළුවන්:
+ඔබට පහත commands භාවිතා කර download කරගන්න පුළුවන්:
 
 ╭─────────────⭓
-│ 📥 *YouTube Video* 
+│ 📥 YouTube Video 
 │ ➤ ${prefix}video <link or search>
-│ 
-│ 🎵 *YouTube Song* 
+│
+│ 🎵 YouTube Song 
 │ ➤ ${prefix}song <link or search>
-│ 
-│ 🎯 *TikTok Video* 
+│
+│ 🎯 TikTok Video 
 │ ➤ ${prefix}tiktok <link>
-│ 
-│ 🎬 *Instagram Reel* 
+│
+│ 🎬 Instagram Reel 
 │ ➤ ${prefix}instagram <link>
 ╰─────────────⭓
 
-_ඔයාට අවශ්‍ය Link එකක් හෝ Keyword එකක් එක්කර Command එක යොදන්න_`;
+_ඔබට අවශ්‍ය link එකක් හෝ keyword එකක් එක්කර command එක යොදන්න_`;
 
-        reply(teksnya);
+        await reply(text);
+    } catch (e) {
+        console.error(e);
+        reply(`Error: ${e.message}`);
+    }
+});
 
+// ===== OWNER MENU (Example Submenu List Message) =====
+cmd({
+    pattern: "ownermenu",
+    react: "👑",
+    desc: "Owner Only Commands",
+    category: "owner",
+    filename: __filename
+}, async (conn, mek, m, { reply, prefix }) => {
+    try {
+        const sections = [
+            {
+                title: "Owner Commands",
+                rows: [
+                    { title: "Restart Bot", description: "Restart the bot process", rowId: `${prefix}restart` },
+                    { title: "Shutdown Bot", description: "Shutdown the bot", rowId: `${prefix}shutdown` },
+                    { title: "Broadcast Message", description: "Send broadcast", rowId: `${prefix}broadcast` }
+                ]
+            }
+        ];
+
+        const listMessage = {
+            text: "👑 Owner Menu - Select command",
+            footer: "© GOJO BOT",
+            title: "OWNER MENU",
+            buttonText: "Select Owner Command",
+            sections
+        };
+
+        await conn.sendMessage(m.chat, listMessage, { quoted: mek });
     } catch (e) {
         console.error(e);
         reply(`Error: ${e.message}`);
