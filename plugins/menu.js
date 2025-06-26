@@ -1,8 +1,8 @@
 const { cmd } = require('../lib/command');
+const config = require('../settings');
 const os = require('os');
-const { runtime } = require('../lib/functions');
+const { getBuffer, getGroupAdmins, getRandom, h2k, isUrl, Json, fetchJson , runtime ,sleep } = require('../lib/functions')
 
-// ===== MAIN MENU (List Message) =====
 cmd({
     pattern: "menu",
     react: "📂",
@@ -11,47 +11,39 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { reply, prefix }) => {
     try {
-        const sections = [
+
+        let teksnya = `
+ Hello  Ｉ ａｍ   𝗚𝗢𝗝𝗢 𝗠𝗗 𝗩1 ❯❯  
+╭────────────────────●●►
+| *🛠️  𝙑𝙀𝙍𝙎𝙄𝙊𝙉:* ${require("../package.json").version}
+| *📡  𝙈𝙀𝙈𝙊𝙍𝙔:* ${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)}MB / ${Math.round(require('os').totalmem / 1024 / 1024)}MB
+| *⏱️  𝗥𝗨𝗡𝗧𝗜𝗠𝗘:* ${runtime(process.uptime())}
+╰─────────────────────●●►
+ *║  🎥❮❮  𝗚𝗢𝗝𝗢 𝗠𝗗 𝗩1 𝗠𝗘𝗡𝗨 𝗟𝗜𝗦𝗧❯❯  🎥 ║*`;
+
+        let imageUrl = "https://raw.githubusercontent.com/gojo18888/Photo-video-/refs/heads/main/file_000000003a2861fd8da00091a32a065a.png";
+
+        let vpsOptions = [
+            { title: "ᴏᴡɴᴇʀ menu 🇱🇰", description: "Bot Owner Only Commands", id: `${prefix}ownermenu` },
+            { title: "ᴅᴏᴡɴʟᴏᴀᴅ menu 🇱🇰", description: "Get Bot Download Menu", id: `${prefix}dlmenu` },
+            { title: "LOGO MENU 🇱🇰", description: "Get Bot logo Menu", id: `${prefix}logomenu` },
+            { title: "ᴄᴏɴᴠᴇʀᴛ menu 🇱🇰", description: "Get Bot Convert Menu", id: `${prefix}convertmenu` },
+            { title: "ɢʀᴏᴜᴘ ᴍᴇɴᴜ 🇱🇰", description: "Get Group Only Commands", id: `${prefix}groupmenu` },
+            { title: "ᴀɪ ᴍᴇɴᴜ 🇱🇰", description: "Get Bot AI Commands List", id: `${prefix}aimenu` },
+            { title: "𝙰𝙽𝙸𝙼𝙴 menu 🇱🇰", description: "Get Bot Search Menu", id: `${prefix}animemenu` },
+            { title: "ꜰᴜɴ menu 🇱🇰", description: "Fun Joke Menu Bot", id: `${prefix}funmenu` },
+            { title: "𝙼𝙰𝙸𝙽 menu 🇱🇰", description: "Owner Only Bug Menu", id: `${prefix}mainmenu` },
+            { title: "𝙾𝚃𝙷𝙴𝚁 ᴍᴇɴᴜ️ 🇱🇰", description: "Random Commands Menu", id: `${prefix}othermenu` }
+        ];
+
+        let buttonSections = [
             {
-                title: "Main Menu Sections",
-                rows: [
-                    { title: "OWNER MENU 🇱🇰", description: "Bot Owner Only Commands", rowId: `${prefix}ownermenu` },
-                    { title: "DOWNLOAD MENU 🇱🇰", description: "Download related commands", rowId: `${prefix}dlmenu` },
-                    { title: "LOGO MENU 🇱🇰", description: "Logo related commands", rowId: `${prefix}logomenu` },
-                    { title: "CONVERT MENU 🇱🇰", description: "Convert media commands", rowId: `${prefix}convertmenu` },
-                    { title: "GROUP MENU 🇱🇰", description: "Group related commands", rowId: `${prefix}groupmenu` },
-                    { title: "AI MENU 🇱🇰", description: "AI commands", rowId: `${prefix}aimenu` },
-                    { title: "ANIME MENU 🇱🇰", description: "Anime search commands", rowId: `${prefix}animemenu` },
-                    { title: "FUN MENU 🇱🇰", description: "Fun commands", rowId: `${prefix}funmenu` },
-                    { title: "MAIN MENU 🇱🇰", description: "Owner bug commands", rowId: `${prefix}mainmenu` },
-                    { title: "OTHER MENU 🇱🇰", description: "Random commands", rowId: `${prefix}othermenu` }
-                ]
+                title: "List of GOJO MOVIE X Bot Commands",
+                highlight_label: "GOJO MOVIE X",
+                rows: vpsOptions
             }
         ];
 
-        const listMessage = {
-            text: `👋 Hello! I am GOJO MD V1
-╭─────────────────────────────
-| *🛠️ VERSION:* ${require("../package.json").version}
-| *📡 MEMORY:* ${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)}MB / ${Math.round(os.totalmem() / 1024 / 1024)}MB
-| *⏱️ RUNTIME:* ${runtime(process.uptime())}
-╰─────────────────────────────
-
-*Select a menu section:*`,
-            footer: "© GOJO BOT",
-            title: "GOJO MAIN MENU",
-            buttonText: "Open Menu",
-            sections
-        };
-
-        await conn.sendMessage(m.chat, listMessage, { quoted: mek });
-    } catch (e) {
-        console.error(e);
-        reply(`Error: ${e.message}`);
-    }
-});
-
-// ===== DOWNLOAD MENU (Plain Text, No Buttons) =====
 cmd({
     pattern: "dlmenu",
     react: "🎬",
@@ -87,35 +79,39 @@ _ඔබට අවශ්‍ය link එකක් හෝ keyword එකක් එ�
     }
 });
 
-// ===== OWNER MENU (Example Submenu List Message) =====
-cmd({
-    pattern: "ownermenu",
-    react: "👑",
-    desc: "Owner Only Commands",
-    category: "owner",
-    filename: __filename
-}, async (conn, mek, m, { reply, prefix }) => {
-    try {
-        const sections = [
+        let buttons = [
             {
-                title: "Owner Commands",
-                rows: [
-                    { title: "Restart Bot", description: "Restart the bot process", rowId: `${prefix}restart` },
-                    { title: "Shutdown Bot", description: "Shutdown the bot", rowId: `${prefix}shutdown` },
-                    { title: "Broadcast Message", description: "Send broadcast", rowId: `${prefix}broadcast` }
-                ]
+                buttonId: "action",
+                buttonText: { displayText: "Select Menu" },
+                type: 4,
+                nativeFlowInfo: {
+                    name: "single_select",
+                    paramsJson: JSON.stringify({
+                        title: "Choose Menu Tab 📖",
+                        sections: buttonSections
+                    })
+                }
             }
         ];
 
-        const listMessage = {
-            text: "👑 Owner Menu - Select command",
-            footer: "© GOJO BOT",
-            title: "OWNER MENU",
-            buttonText: "Select Owner Command",
-            sections
-        };
+        conn.sendMessage(m.chat, {
+            buttons,
+            headerType: 1,
+            viewOnce: true,
+            caption: teksnya,
+            image: { url: imageUrl },
+            contextInfo: {
+                mentionedJid: [m.sender], 
+                forwardingScore: 999,
+                isForwarded: true,
+                forwardedNewsletterMessageInfo: {
+                    
+                    newsletterName: `GOJO💗`,
+                    serverMessageId: 143
+                }
+            }
+        }, { quoted: mek });
 
-        await conn.sendMessage(m.chat, listMessage, { quoted: mek });
     } catch (e) {
         console.error(e);
         reply(`Error: ${e.message}`);
