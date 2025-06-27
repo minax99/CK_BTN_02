@@ -1,5 +1,6 @@
 const { cmd } = require('../lib/command');
 const axios = require('axios');
+const config = require('../settings');
 
 let connRef = null;
 const cache = new Map(); // chat-based cache
