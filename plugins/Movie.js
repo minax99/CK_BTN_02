@@ -1,5 +1,6 @@
 const { cmd } = require('../lib/command');
 const axios = require('axios');
+const config = require('../settings');
 
 const BRAND = '✫☘𝐆𝐎𝐉𝐎 𝐌𝐎𝐕𝐈𝐄 𝐇𝐎𝐌𝐄☢️☘';
 const cache = new Map();
