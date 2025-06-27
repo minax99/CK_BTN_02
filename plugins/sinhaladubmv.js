@@ -1,6 +1,7 @@
 const { cmd } = require('../lib/command');
 const { fetchJson } = require('../lib/functions');
 const axios = require('axios');
+const config = require('../settings');
 
 let connRef = null;
 const cache = new Map(); // chat-based session cache
