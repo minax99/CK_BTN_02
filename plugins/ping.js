@@ -1,4 +1,5 @@
 const { cmd } = require("../lib/command");
+const config = require('../settings');
 
 cmd(
   {
