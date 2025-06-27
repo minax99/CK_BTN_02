@@ -3,7 +3,7 @@ const { cmd } = require('../lib/command');
 const os       = require('os');
 const util     = require('util');
 const exec     = util.promisify(require('child_process').exec);
-
+const config = require('../settings');
 // bytes → MB
 const fmtMB = (b) => (b / 1024 / 1024).toFixed(2) + ' MB';
 
